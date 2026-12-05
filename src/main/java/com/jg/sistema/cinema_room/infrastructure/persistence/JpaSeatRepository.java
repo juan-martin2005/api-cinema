@@ -45,4 +45,11 @@ public class JpaSeatRepository implements SeatRepositoryPort {
         List<SeatEntity> seatEntity = SeatMapper.toListEntity(seat, roomEntity);
         postgreSQLSeatRepository.saveAll(seatEntity);
     }
+
+    @Override
+    @Transactional
+    public void deleteByCinemaRoomId(UUID cinemaRoomId) {
+        postgreSQLSeatRepository.deleteByRoomId(cinemaRoomId);
+        postgreSQLSeatRepository.flush();
+    }
 }

@@ -260,4 +260,21 @@ class BookingPaymentTests {
                 .andExpect(MockMvcResultMatchers.jsonPath("$.error").value("Unauthorized"))
                 .andExpect(MockMvcResultMatchers.jsonPath("$.status").value(401));
     }
+
+    @Test void cinemaRoomDeletionDeletesSeatsAndBlocksWhenShowTimeExists() throws Exception {
+        String token=jwt.generateToken("owner@example.test");
+        mvc.perform(MockMvcRequestBuilders.delete("/api/cinema-rooms/"+room)
+                .header("Authorization","Bearer "+token))
+                .andExpect(MockMvcResultMatchers.status().isConflict());
+        rooms.createCinemaRoom(
+                new CinemaRoom(null,"Temp room",1,List.of(),new Cinema(cinema,null,null,null,null,null,null,null,null,null,null)),
+                List.of(new Seat(null,1,"C",1,1))
+        );
+        UUID tempRoomId=jdbc.queryForObject("SELECT id FROM cinema_rooms WHERE name='Temp room'",UUID.class);
+        mvc.perform(MockMvcRequestBuilders.delete("/api/cinema-rooms/"+tempRoomId)
+                .header("Authorization","Bearer "+token))
+                .andExpect(MockMvcResultMatchers.status().isOk());
+        assertEquals(0,jdbc.queryForObject("SELECT COUNT(*) FROM cinema_rooms WHERE id=?",Integer.class,tempRoomId));
+        assertEquals(0,jdbc.queryForObject("SELECT COUNT(*) FROM seats WHERE room_id=?",Integer.class,tempRoomId));
+    }
 }

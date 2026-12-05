@@ -11,4 +11,5 @@ public interface SeatRepositoryPort {
     List<Seat> findByCinemaRoomId(UUID cinemaRoomId);
     Optional<Seat> findById(UUID seatId);
     void createSeats(List<Seat> seat, CinemaRoom cinemaRoom);
+    void deleteByCinemaRoomId(UUID cinemaRoomId);
 }

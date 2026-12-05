@@ -14,9 +14,12 @@ import com.jg.sistema.cinema_room.domain.exception.CinemaRoomCapacityException;
 import com.jg.sistema.cinema_room.domain.exception.CinemaRoomNotFoundException;
 import com.jg.sistema.cinema_room.domain.model.CinemaRoom;
 import com.jg.sistema.cinema_room.domain.model.Seat;
+import com.jg.sistema.shared.application.port.CoordinationPort;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.util.HashSet;
 import java.util.List;
@@ -30,6 +33,7 @@ public class CinemaRoomService implements GetCinemaRoomUseCase, CreateCinemaRoom
     private final CinemaRoomRepositoryPort cinemaRoomRepository;
     private final SeatRepositoryPort seatRepositoryPort;
     private final CinemaRepositoryPort cinemaRepositoryPort;
+    private final CoordinationPort coordination;
 
     @Override
     @Transactional(readOnly = true)
@@ -91,6 +95,11 @@ public class CinemaRoomService implements GetCinemaRoomUseCase, CreateCinemaRoom
     @Transactional
     public void deleteCinemaRoomById(UUID id) {
         cinemaRoomRepository.findById(id).orElseThrow(() -> new CinemaRoomNotFoundException("Cinema Room with id " + id + " not found"));
+        coordination.lockRoom(id);
+        if (coordination.hasShowTimesForRoom(id)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Cannot delete cinema room with scheduled showtimes");
+        }
+        seatRepositoryPort.deleteByCinemaRoomId(id);
         cinemaRoomRepository.deleteById(id);
     }
 

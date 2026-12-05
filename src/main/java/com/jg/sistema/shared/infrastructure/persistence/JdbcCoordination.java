@@ -23,5 +23,11 @@ public class JdbcCoordination implements CoordinationPort {
         for(UUID seat:seats) jdbc.update("INSERT INTO seat_occupations(show_time_id,seat_id,booking_id) VALUES (?,?,?)",showTime,seat,booking);
     }
     public boolean hasBookings(UUID id) { return jdbc.queryForObject("SELECT COUNT(*) FROM bookings WHERE show_time_entity_id=? AND booking_status IN ('PENDING','CONFIRMED','USED')", Long.class,id)>0; }
-    public boolean hasFutureShowTimes(UUID id) { return jdbc.queryForObject("SELECT COUNT(*) FROM show_times WHERE movie_id=? AND end_time>?",Long.class,id,LocalDateTime.now(clock))>0; }
+    public boolean hasFutureShowTimes(UUID id) {
+        return jdbc.queryForObject("SELECT COUNT(*) FROM show_times WHERE movie_id=? AND end_time>?",Long.class,id,LocalDateTime.now(clock))>0;
+    }
+
+    public boolean hasShowTimesForRoom(UUID id) {
+        return jdbc.queryForObject("SELECT COUNT(*) FROM show_times WHERE cinema_room_id=?", Long.class, id) > 0;
+    }
 }
