@@ -34,6 +34,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.userdetails.UserDetailsService;
+import org.springframework.security.test.context.TestSecurityContextHolder;
 import org.springframework.mock.web.*;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.servlet.MockMvc;
@@ -98,7 +99,10 @@ class BookingPaymentTests {
         var principal=details.loadUserByUsername("owner@example.test");
         SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(principal,null,principal.getAuthorities()));
     }
-    @AfterEach void clear() { SecurityContextHolder.clearContext(); }
+    @AfterEach void clear() {
+        SecurityContextHolder.clearContext();
+        TestSecurityContextHolder.clearContext();
+    }
     Booking reserve() { return bookings.createBooking(show,List.of(seat)); }
     PaymentGateway.Checkout paid() {
         var s=session.get();return new PaymentGateway.Checkout(s.id(),s.url(),s.paymentIntent(),"complete",true,s.amount(),s.currency(),s.expiresAt(),s.bookingId(),s.attemptId());
@@ -243,5 +247,17 @@ class BookingPaymentTests {
         mvc.perform(MockMvcRequestBuilders.put("/api/cinema-rooms/"+room)
                 .header("Authorization","Bearer "+token).contentType("application/json").content("{\"name\":\"Changed\",\"seats\":[]}"))
                 .andExpect(MockMvcResultMatchers.status().isBadRequest());
+    }
+
+    @Test void publicFormatsAndAnonymousWriteReturns401() throws Exception {
+        clear();
+        mvc.perform(MockMvcRequestBuilders.get("/api/formats"))
+                .andExpect(MockMvcResultMatchers.status().isOk())
+                .andExpect(MockMvcResultMatchers.jsonPath("$[0].name").value("2D"));
+        mvc.perform(MockMvcRequestBuilders.post("/api/cinemas")
+                .contentType("application/json").content("{\"name\":\"X\",\"address\":\"A\",\"city\":\"Lima\",\"roomQuantity\":1}"))
+                .andExpect(MockMvcResultMatchers.status().isUnauthorized())
+                .andExpect(MockMvcResultMatchers.jsonPath("$.error").value("Unauthorized"))
+                .andExpect(MockMvcResultMatchers.jsonPath("$.status").value(401));
     }
 }

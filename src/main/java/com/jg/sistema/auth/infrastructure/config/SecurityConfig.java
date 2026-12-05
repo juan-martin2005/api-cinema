@@ -33,6 +33,7 @@ public class SecurityConfig {
         return http
                 .csrf(csrf -> csrf.disable())
                 .authorizeHttpRequests(auth -> auth
+                        .requestMatchers(HttpMethod.POST, "/api/auth/oauth/link").authenticated()
                         .requestMatchers(
                                 "/api/auth/**",
                                 "/oauth2/**",
@@ -42,13 +43,15 @@ public class SecurityConfig {
                                 "/v3/api-docs/**",
                                 "/v3/api-docs",
                                 "/api/email/**",
-                                "/api/payments/stripe/webhook",
-                                "/picture/**",
+                                "/api/payments/stripe/webhook"
+                        ).permitAll()
+                        .requestMatchers(HttpMethod.GET,
                                 "/api/show-times/**",
                                 "/api/cinemas/**",
                                 "/api/movies/**",
                                 "/api/seats/**",
                                 "/api/cinema-rooms/**",
+                                "/api/formats/**",
                                 "/api/bookings/showtime/**"
                         ).permitAll()
                         .anyRequest().authenticated())
