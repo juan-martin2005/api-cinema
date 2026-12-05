@@ -104,9 +104,13 @@ public class PaymentService implements PaymentOperations {
             LocalDateTime start=jdbc.queryForObject("SELECT start_time FROM show_times WHERE id=?",LocalDateTime.class,b.get("show_time_entity_id"));
             if(!start.isAfter(now())) throw new ResponseStatusException(CONFLICT,"Showtime has already started");
             if(!List.of("PENDING","CONFIRMED","CANCELLED").contains(b.get("booking_status"))) throw new ResponseStatusException(CONFLICT,"Reservation cannot be cancelled");
+            Attempt existing=attempt(id);
+            if(existing==null && ("PAID".equals(b.get("payment_status")) || "REFUND_PENDING".equals(b.get("payment_status")))) {
+                throw new ResponseStatusException(CONFLICT,"Paid reservation without payment attempt requires manual refund");
+            }
             if(!"CANCELLED".equals(b.get("booking_status")))
                 jdbc.update("UPDATE bookings SET booking_status='CANCELLED',payment_status=? WHERE id=?","PAID".equals(b.get("payment_status"))?"REFUND_PENDING":"CANCEL_PENDING",id);
-            if(attempt(id)==null) { release(id); jdbc.update("UPDATE bookings SET payment_status='UNPAID' WHERE id=?",id); }
+            if(existing==null && !"REFUNDED".equals(b.get("payment_status"))) { release(id); jdbc.update("UPDATE bookings SET payment_status='UNPAID' WHERE id=?",id); }
         });
         try { recover(id,false); }
         catch (ResponseStatusException ex) { log.warn("Cancellation queued for reconciliation: {}",id); }
