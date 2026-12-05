@@ -13,6 +13,7 @@ import com.jg.sistema.cinema_room.domain.exception.CinemaRoomCapacityException;
 import com.jg.sistema.cinema_room.domain.exception.CinemaRoomNotFoundException;
 import com.jg.sistema.cinema_room.domain.exception.SeatNotFoundException;
 import com.jg.sistema.movie.domain.exception.EmptyFileException;
+import com.jg.sistema.movie.domain.exception.ImageStorageException;
 import com.jg.sistema.movie.domain.exception.InvalidTypeFileException;
 import com.jg.sistema.movie.domain.exception.MovieAlreadyExistsException;
 import com.jg.sistema.movie.domain.exception.MovieNotFoundException;
@@ -245,6 +246,16 @@ public class GlobalExceptionHandler {
                 400
         );
         return ResponseEntity.status(400).body(errorResponse);
+    }
+
+    @ExceptionHandler(ImageStorageException.class)
+    public ResponseEntity<?> handleImageStorageException(ImageStorageException ex) {
+        ErrorResponse errorResponse = new ErrorResponse(
+                "Image Storage Error",
+                ex.getMessage(),
+                502
+        );
+        return ResponseEntity.status(502).body(errorResponse);
     }
 
     @ExceptionHandler({ShowTimeNotFoundException.class, InvalidTimeException.class, ShowTimeAlreadyExistException.class})

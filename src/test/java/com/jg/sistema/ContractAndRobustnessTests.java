@@ -2,6 +2,8 @@ package com.jg.sistema;
 
 import com.jg.sistema.auth.infrastructure.security.JwtService;
 import com.jg.sistema.booking.application.service.BookingService;
+import com.jg.sistema.movie.application.port.out.CloudStorePort;
+import com.jg.sistema.movie.infrastructure.controller.dto.MovieRequestDto;
 import com.jg.sistema.payments.application.port.PaymentGateway;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -9,7 +11,9 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.core.userdetails.UserDetailsService;
@@ -20,20 +24,26 @@ import org.springframework.test.web.servlet.MockMvc;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
+import java.io.IOException;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
 
+import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.not;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @SpringBootTest
@@ -58,14 +68,17 @@ class ContractAndRobustnessTests {
     PaymentGateway gateway;
     @MockitoBean
     Clock clock;
+    @MockitoBean
+    CloudStorePort cloudStorePort;
 
     UUID user, room, movie, show, seat, cinema;
     AtomicReference<PaymentGateway.Checkout> session = new AtomicReference<>();
 
     @BeforeEach
-    void setup() {
+    void setup() throws Exception {
         when(clock.instant()).thenReturn(Instant.parse("2026-11-01T17:00:00Z"));
         when(clock.getZone()).thenReturn(ZoneId.of("America/Lima"));
+        when(cloudStorePort.upload(any(), any())).thenReturn(Map.of("secure_url", "https://example.test/poster.webp"));
         for (String table : List.of(
                 "payment_events", "payment_attempts", "seat_occupations", "booking_details", "bookings",
                 "show_times", "seats", "cinema_rooms", "cinema_formats", "cinemas", "movies",
@@ -174,5 +187,34 @@ class ContractAndRobustnessTests {
         JsonNode confirmResponses = paths.path("/api/bookings/{id}/confirm").path("put").path("responses");
         assertTrue(confirmResponses.has("409"));
         assertTrue(confirmResponses.has("403"));
+    }
+
+    @Test
+    void moviePosterUploadFailureReturns502ErrorResponse() throws Exception {
+        when(cloudStorePort.upload(any(), any())).thenThrow(new IOException("Cloudinary timeout"));
+        String token = jwt.generateToken("owner@example.test");
+        int beforeCount = jdbc.queryForObject("SELECT COUNT(*) FROM movies", Integer.class);
+
+        MockMultipartFile poster = new MockMultipartFile(
+                "file", "poster.png", MediaType.IMAGE_PNG_VALUE, new byte[]{1, 2, 3}
+        );
+        MovieRequestDto movieRequest = new MovieRequestDto(
+                "New Movie", "Description", "PG", 120, "Action"
+        );
+        MockMultipartFile requestPart = new MockMultipartFile(
+                "movieRequest", "", MediaType.APPLICATION_JSON_VALUE, objectMapper.writeValueAsBytes(movieRequest)
+        );
+
+        mvc.perform(multipart("/api/movies")
+                        .file(poster)
+                        .file(requestPart)
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isBadGateway())
+                .andExpect(jsonPath("$.status").value(502))
+                .andExpect(jsonPath("$.error").value("Image Storage Error"))
+                .andExpect(jsonPath("$.message").isString())
+                .andExpect(jsonPath("$.message", not(containsString("Cloudinary timeout"))));
+
+        assertEquals(beforeCount, jdbc.queryForObject("SELECT COUNT(*) FROM movies", Integer.class));
     }
 }

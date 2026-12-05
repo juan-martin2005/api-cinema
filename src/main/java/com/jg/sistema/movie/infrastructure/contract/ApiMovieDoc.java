@@ -58,6 +58,9 @@ public interface ApiMovieDoc {
                                     schema = @Schema(implementation = ErrorResponse.class))),
                     @ApiResponse(responseCode = "409", description = "Conflict - Movie already in use",
                             content = @Content(mediaType = "application/json",
+                                    schema = @Schema(implementation = ErrorResponse.class))),
+                    @ApiResponse(responseCode = "502", description = "Bad Gateway - Error uploading movie poster to Cloudinary",
+                            content = @Content(mediaType = "application/json",
                                     schema = @Schema(implementation = ErrorResponse.class)))
             },
             requestBody = @RequestBody(
@@ -92,6 +95,9 @@ public interface ApiMovieDoc {
                             content = @Content(mediaType = "application/json",
                                     schema = @Schema(implementation = ErrorResponse.class))),
                     @ApiResponse(responseCode = "409", description = "Conflict - Movie title already exists or duration cannot be changed while future showtimes exist",
+                            content = @Content(mediaType = "application/json",
+                                    schema = @Schema(implementation = ErrorResponse.class))),
+                    @ApiResponse(responseCode = "502", description = "Bad Gateway - Error uploading movie poster to Cloudinary",
                             content = @Content(mediaType = "application/json",
                                     schema = @Schema(implementation = ErrorResponse.class)))
             },

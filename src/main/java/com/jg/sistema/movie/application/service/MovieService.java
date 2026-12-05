@@ -7,6 +7,7 @@ import com.jg.sistema.movie.application.port.in.UpdateMovieUseCase;
 import com.jg.sistema.movie.application.port.out.CloudStorePort;
 import com.jg.sistema.movie.application.port.out.MovieRepositoryPort;
 import com.jg.sistema.movie.domain.exception.EmptyFileException;
+import com.jg.sistema.movie.domain.exception.ImageStorageException;
 import com.jg.sistema.movie.domain.exception.InvalidTypeFileException;
 import com.jg.sistema.movie.domain.exception.MovieAlreadyExistsException;
 import com.jg.sistema.movie.domain.exception.MovieNotFoundException;
@@ -143,7 +144,7 @@ public class MovieService implements GetMovieUseCase, CreateMovieUseCase, Update
             Map<?, ?> uploadResult = cloudStorePort.upload(file.getBytes(), params);
             return (String) uploadResult.get("secure_url");
         } catch (IOException e) {
-            throw new RuntimeException("Error uploading file to Cloudinary", e);
+            throw new ImageStorageException("Error uploading movie poster to image storage", e);
         }
     }
 
