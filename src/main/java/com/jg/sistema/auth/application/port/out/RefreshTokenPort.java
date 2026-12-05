@@ -10,4 +10,5 @@ public interface RefreshTokenPort {
     void save(RefreshToken refreshToken);
     void deleteByUserId(UUID userId);
     void deleteByToken(String token);
+    void deleteById(Long id);
 }

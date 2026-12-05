@@ -58,6 +58,12 @@ public class JpaRefreshTokenAdapter implements RefreshTokenPort {
         refreshTokenRepository.deleteByToken(hasToken);
     }
 
+    @Override
+    @Transactional
+    public void deleteById(Long id) {
+        refreshTokenRepository.deleteById(id);
+    }
+
     private String hash256(String token) {
         MessageDigest sha = null;
         try {

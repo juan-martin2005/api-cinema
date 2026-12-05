@@ -53,7 +53,9 @@ public class RefreshTokenService implements RefreshTokenUseCase {
     @Override
     public RefreshToken verifyExpiration(RefreshToken token) {
         if(token.isExpired(Instant.now(clock))){
-            refreshTokenPort.deleteByUserId(token.userId());
+            if (token.id() != null) {
+                refreshTokenPort.deleteById(token.id());
+            }
             throw new RefreshTokenExpiredException("The refresh token has expired");
         }
         return token;
