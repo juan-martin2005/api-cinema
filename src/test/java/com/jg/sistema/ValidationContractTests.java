@@ -9,6 +9,9 @@ import com.jg.sistema.cinema_room.infrastructure.controller.dto.SeatRequestDto;
 import com.jg.sistema.movie.application.port.out.CloudStorePort;
 import com.jg.sistema.movie.infrastructure.controller.dto.MovieRequestDto;
 import com.jg.sistema.payments.application.port.PaymentGateway;
+import com.jg.sistema.shared.infrastructure.controller.advice.ErrorResponse;
+import com.jg.sistema.shared.infrastructure.controller.advice.GlobalExceptionHandler;
+import jakarta.validation.ConstraintViolationException;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -16,6 +19,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -31,8 +35,12 @@ import java.time.Instant;
 import java.time.ZoneId;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
@@ -54,6 +62,8 @@ class ValidationContractTests {
     JwtService jwt;
     @Autowired
     ObjectMapper objectMapper;
+    @Autowired
+    GlobalExceptionHandler globalExceptionHandler;
 
     @MockitoBean
     PaymentGateway gateway;
@@ -280,5 +290,33 @@ class ValidationContractTests {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(exactMax)))
                 .andExpect(status().isCreated());
+    }
+
+    @Test
+    void unsupportedMediaTypeReturns415ErrorResponse() throws Exception {
+        mvc.perform(post("/api/formats")
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.TEXT_PLAIN)
+                        .content("{\"name\":\"IMAX\",\"price\":25.00}"))
+                .andExpect(status().isUnsupportedMediaType())
+                .andExpect(jsonPath("$.status").value(415))
+                .andExpect(jsonPath("$.error").value("Unsupported Media Type"))
+                .andExpect(jsonPath("$.message").isString());
+    }
+
+    @Test
+    void constraintViolationReturns400WithSanitizedErrorResponse() {
+        ResponseEntity<?> response = globalExceptionHandler.handleConstraintViolation(
+                new ConstraintViolationException("internalMethod.arg0.secretPath: must not be null", Set.of())
+        );
+
+        assertEquals(400, response.getStatusCode().value());
+        ErrorResponse body = assertInstanceOf(ErrorResponse.class, response.getBody());
+        assertEquals(400, body.status());
+        assertEquals("Validation Error", body.error());
+        String msg = body.message().toString();
+        assertFalse(msg.contains("internalMethod"));
+        assertFalse(msg.contains("arg0"));
+        assertFalse(msg.contains("secretPath"));
     }
 }

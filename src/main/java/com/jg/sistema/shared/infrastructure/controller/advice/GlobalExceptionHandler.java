@@ -22,10 +22,12 @@ import com.jg.sistema.show_time.domain.exception.ShowTimeNotFoundException;
 import com.jg.sistema.user.domain.exception.PasswordArgumentException;
 import com.jg.sistema.user.domain.exception.RolNotFoundException;
 import com.jg.sistema.user.domain.exception.UserNotFoundException;
+import jakarta.validation.ConstraintViolationException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.security.authorization.AuthorizationDeniedException;
+import org.springframework.web.HttpMediaTypeNotSupportedException;
 import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.MissingServletRequestParameterException;
@@ -365,6 +367,26 @@ public class GlobalExceptionHandler {
         ErrorResponse errorResponse = new ErrorResponse(
                 "Missing Parameter",
                 "Required parameter '" + ex.getParameterName() + "' is missing",
+                400
+        );
+        return ResponseEntity.status(400).body(errorResponse);
+    }
+
+    @ExceptionHandler(HttpMediaTypeNotSupportedException.class)
+    public ResponseEntity<?> handleMediaTypeNotSupported(HttpMediaTypeNotSupportedException ex) {
+        ErrorResponse errorResponse = new ErrorResponse(
+                "Unsupported Media Type",
+                "Content type is not supported for this endpoint",
+                415
+        );
+        return ResponseEntity.status(415).body(errorResponse);
+    }
+
+    @ExceptionHandler(ConstraintViolationException.class)
+    public ResponseEntity<?> handleConstraintViolation(ConstraintViolationException ex) {
+        ErrorResponse errorResponse = new ErrorResponse(
+                "Validation Error",
+                "One or more request parameters failed validation",
                 400
         );
         return ResponseEntity.status(400).body(errorResponse);
