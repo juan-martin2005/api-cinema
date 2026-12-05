@@ -1,9 +1,14 @@
 package com.jg.sistema;
 
+import com.cloudinary.Cloudinary;
+import com.cloudinary.Uploader;
 import com.jg.sistema.auth.infrastructure.security.JwtService;
 import com.jg.sistema.booking.application.service.BookingService;
 import com.jg.sistema.movie.application.port.out.CloudStorePort;
 import com.jg.sistema.movie.application.service.MovieService;
+import com.jg.sistema.movie.domain.exception.MovieAlreadyExistsException;
+import com.jg.sistema.movie.domain.model.Movie;
+import com.jg.sistema.movie.infrastructure.persistence.CloudinaryAdapter;
 import com.jg.sistema.payments.application.port.PaymentGateway;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -11,7 +16,9 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.core.userdetails.UserDetailsService;
@@ -19,23 +26,38 @@ import org.springframework.security.test.context.TestSecurityContextHolder;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
+import java.io.IOException;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
 
-import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.hasSize;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -60,6 +82,8 @@ class PaginationAndMediaTests {
     JwtService jwt;
     @Autowired
     ObjectMapper objectMapper;
+    @Autowired
+    PlatformTransactionManager transactionManager;
 
     @MockitoBean
     PaymentGateway gateway;
@@ -305,5 +329,150 @@ class PaginationAndMediaTests {
                 detailId, seatLabel, bookingId
         );
         return bookingId;
+    }
+
+    @Test
+    void createMovieFailedSaveCompensatesUploadedPosterAndRethrowsOriginalError() throws Exception {
+        String newUrl = "https://res.cloudinary.com/demo/image/upload/v1/cinema/posters/created-fail.webp";
+        MockMultipartFile poster = new MockMultipartFile(
+                "file", "poster.png", MediaType.IMAGE_PNG_VALUE, new byte[]{1, 2, 3}
+        );
+
+        // Simulate concurrent title insertion occurring right as Cloudinary upload finishes
+        when(cloudStorePort.upload(any(), any())).thenAnswer(inv -> {
+            jdbc.update("INSERT INTO movies(id,title,duration) VALUES (?,'Race Film',120)", UUID.randomUUID());
+            return Map.of("secure_url", newUrl);
+        });
+
+        Movie candidate = new Movie(null, "Race Film", "Desc", null, "PG", 120, "Action");
+        assertThrows(MovieAlreadyExistsException.class, () -> movies.createMovie(candidate, poster));
+        verify(cloudStorePort).delete(newUrl);
+
+        // Best-effort delete failure must not mask the original persistence/domain exception
+        String secondUrl = "https://res.cloudinary.com/demo/image/upload/v2/cinema/posters/created-fail-2.webp";
+        when(cloudStorePort.upload(any(), any())).thenReturn(Map.of("secure_url", secondUrl));
+        doThrow(new IOException("cloudinary down")).when(cloudStorePort).delete(secondUrl);
+
+        Movie invalidDuration = new Movie(null, "Broken Film", "Desc", null, "PG", 0, "Action");
+        RuntimeException original = assertThrows(RuntimeException.class, () -> movies.createMovie(invalidDuration, poster));
+        assertFalseContainsIOException(original);
+        verify(cloudStorePort).delete(secondUrl);
+        assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM movies WHERE title='Broken Film'", Integer.class));
+    }
+
+    @Test
+    void updateMovieSuccessDeletesPreviousPosterOnlyAfterCommit() throws Exception {
+        String oldUrl = "https://res.cloudinary.com/demo/image/upload/v1/cinema/posters/old-poster.webp";
+        String newUrl = "https://res.cloudinary.com/demo/image/upload/v2/cinema/posters/new-poster.webp";
+        jdbc.update("UPDATE movies SET poster_url = ? WHERE id = ?", oldUrl, movie);
+
+        MockMultipartFile newPoster = new MockMultipartFile(
+                "file", "new-poster.png", MediaType.IMAGE_PNG_VALUE, new byte[]{4, 5, 6}
+        );
+        when(cloudStorePort.upload(any(), any())).thenReturn(Map.of("secure_url", newUrl));
+
+        AtomicReference<String> committedPosterSeenDuringDelete = new AtomicReference<>();
+        doAnswer(inv -> {
+            TransactionTemplate requiresNew = new TransactionTemplate(transactionManager);
+            requiresNew.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+            committedPosterSeenDuringDelete.set(requiresNew.execute(status ->
+                    jdbc.queryForObject("SELECT poster_url FROM movies WHERE id = ?", String.class, movie)));
+            return null;
+        }).when(cloudStorePort).delete(oldUrl);
+
+        movies.updateMovie(new Movie(movie, "Film Updated", "Description", null, "PG", 120, "Drama"), movie, newPoster);
+
+        verify(cloudStorePort).delete(oldUrl);
+        verify(cloudStorePort, never()).delete(newUrl);
+        assertEquals(newUrl, committedPosterSeenDuringDelete.get());
+        assertEquals(newUrl, jdbc.queryForObject("SELECT poster_url FROM movies WHERE id = ?", String.class, movie));
+    }
+
+    @Test
+    void updateMovieFailureCompensatesNewPosterAndDoesNotDeletePrevious() throws Exception {
+        String oldUrl = "https://res.cloudinary.com/demo/image/upload/v1/cinema/posters/keep-old.webp";
+        String newUrl = "https://res.cloudinary.com/demo/image/upload/v2/cinema/posters/discard-new.webp";
+        jdbc.update("UPDATE movies SET poster_url = ? WHERE id = ?", oldUrl, movie);
+
+        MockMultipartFile newPoster = new MockMultipartFile(
+                "file", "new-poster.png", MediaType.IMAGE_PNG_VALUE, new byte[]{7, 8, 9}
+        );
+        // Simulate concurrent title conflict created after upload succeeds
+        when(cloudStorePort.upload(any(), any())).thenAnswer(inv -> {
+            jdbc.update("INSERT INTO movies(id,title,duration) VALUES (?,'Taken Title',100)", UUID.randomUUID());
+            return Map.of("secure_url", newUrl);
+        });
+
+        Movie update = new Movie(movie, "Taken Title", "Description", null, "PG", 120, "Drama");
+        assertThrows(MovieAlreadyExistsException.class, () -> movies.updateMovie(update, movie, newPoster));
+
+        verify(cloudStorePort).delete(newUrl);
+        verify(cloudStorePort, never()).delete(oldUrl);
+        assertEquals(oldUrl, jdbc.queryForObject("SELECT poster_url FROM movies WHERE id = ?", String.class, movie));
+    }
+
+    @Test
+    void deleteMovieDeletesPosterOnlyAfterCommitAndNotOnConflict() throws Exception {
+        String oldUrl = "https://res.cloudinary.com/demo/image/upload/v1/cinema/posters/to-delete.webp";
+        jdbc.update("UPDATE movies SET poster_url = ? WHERE id = ?", oldUrl, movie);
+
+        // Movie with existing showtime returns 409 and never deletes poster
+        assertEquals(409, assertThrows(ResponseStatusException.class, () -> movies.deleteMovie(movie)).getStatusCode().value());
+        verify(cloudStorePort, never()).delete(anyString());
+
+        // Free movie deletes poster strictly after transaction commits
+        UUID freeMovie = UUID.randomUUID();
+        String freeUrl = "https://res.cloudinary.com/demo/image/upload/v1/cinema/posters/free-movie.webp";
+        jdbc.update("INSERT INTO movies(id,title,duration,poster_url) VALUES (?,'Free Movie',95,?)", freeMovie, freeUrl);
+
+        AtomicReference<Integer> rowCountSeenDuringDelete = new AtomicReference<>();
+        doAnswer(inv -> {
+            TransactionTemplate requiresNew = new TransactionTemplate(transactionManager);
+            requiresNew.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+            rowCountSeenDuringDelete.set(requiresNew.execute(status ->
+                    jdbc.queryForObject("SELECT COUNT(*) FROM movies WHERE id = ?", Integer.class, freeMovie)));
+            return null;
+        }).when(cloudStorePort).delete(freeUrl);
+
+        movies.deleteMovie(freeMovie);
+
+        verify(cloudStorePort).delete(freeUrl);
+        assertEquals(0, rowCountSeenDuringDelete.get());
+    }
+
+    @Test
+    void cloudinaryAdapterExtractsPublicIdAndDestroys() throws Exception {
+        assertEquals("cinema/posters/abc123",
+                CloudinaryAdapter.extractPublicId("https://res.cloudinary.com/demo/image/upload/v1730000000/cinema/posters/abc123.webp"));
+        assertEquals("cinema/posters/abc123",
+                CloudinaryAdapter.extractPublicId("https://res.cloudinary.com/demo/image/upload/cinema/posters/abc123.png"));
+        assertEquals("cinema/posters/my.poster.v2",
+                CloudinaryAdapter.extractPublicId("https://res.cloudinary.com/demo/image/upload/c_fill,w_400/v123/cinema/posters/my.poster.v2.webp?foo=bar"));
+        assertEquals("cinema/posters/signed",
+                CloudinaryAdapter.extractPublicId("https://res.cloudinary.com/demo/image/upload/s--sig123--/c_scale,w_200/cinema/posters/signed.jpg"));
+        assertEquals("cinema/posters/raw_id",
+                CloudinaryAdapter.extractPublicId("cinema/posters/raw_id"));
+        assertNull(CloudinaryAdapter.extractPublicId("https://example.test/not-cloudinary.webp"));
+        assertNull(CloudinaryAdapter.extractPublicId("   "));
+
+        Cloudinary cloudinary = mock(Cloudinary.class);
+        Uploader uploader = mock(Uploader.class);
+        when(cloudinary.uploader()).thenReturn(uploader);
+
+        CloudinaryAdapter adapter = new CloudinaryAdapter(cloudinary);
+        adapter.delete("https://res.cloudinary.com/demo/image/upload/v1/cinema/posters/abc123.webp");
+        verify(uploader).destroy(eq("cinema/posters/abc123"), anyMap());
+
+        adapter.delete("https://example.test/not-cloudinary.webp");
+        adapter.delete(null);
+        verify(uploader, never()).destroy(eq("https://example.test/not-cloudinary.webp"), anyMap());
+    }
+
+    private static void assertFalseContainsIOException(Throwable ex) {
+        Throwable cur = ex;
+        while (cur != null) {
+            assertTrue(!(cur instanceof IOException), "Original persistence error should not be masked by IOException");
+            cur = cur.getCause();
+        }
     }
 }
