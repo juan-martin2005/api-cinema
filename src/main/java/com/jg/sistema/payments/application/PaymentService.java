@@ -13,7 +13,6 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
-import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.beans.factory.annotation.Value;
 import java.math.BigDecimal;
 import java.time.*;
@@ -32,7 +31,6 @@ public class PaymentService implements PaymentOperations {
     private final BookingRepositoryPort bookings;
     private final UserContextHolderPort current;
     private final Clock clock;
-    @Value("${app.jobs-enabled:true}") private boolean jobsEnabled;
     @Value("${app.max-refund-generations:5}") private int maxRefundGenerations;
     public record CheckoutResponse(String sessionId,String url,LocalDateTime expiresAt) {}
     private LocalDateTime now() { return LocalDateTime.now(clock); }
@@ -267,9 +265,7 @@ public class PaymentService implements PaymentOperations {
             });
         }
     }
-    @Scheduled(fixedDelayString="${app.payment-reconcile-delay:30000}")
     public void reconcilePending() {
-        if(!jobsEnabled) return;
         LocalDateTime currentTime=now();
         var ids=persistence.findReconcileCandidates(currentTime,currentTime.minusSeconds(30));
         for(UUID id:ids) {

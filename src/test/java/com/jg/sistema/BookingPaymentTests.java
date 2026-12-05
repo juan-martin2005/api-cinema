@@ -13,6 +13,7 @@ import com.jg.sistema.booking.domain.exception.InvalidBookingException;
 import com.jg.sistema.booking.domain.model.*;
 import com.jg.sistema.payments.application.PaymentService;
 import com.jg.sistema.payments.application.port.PaymentGateway;
+import com.jg.sistema.payments.infrastructure.scheduling.PaymentReconcileScheduler;
 import com.jg.sistema.show_time.application.service.ShowTimeService;
 import com.jg.sistema.show_time.domain.model.ShowTime;
 import com.jg.sistema.movie.application.service.MovieService;
@@ -60,6 +61,7 @@ class BookingPaymentTests {
     @Autowired JdbcTemplate jdbc;
     @Autowired BookingService bookings;
     @Autowired PaymentService payments;
+    @Autowired PaymentReconcileScheduler paymentReconcileScheduler;
     @Autowired ShowTimeService showtimes;
     @Autowired UserService users;
     @Autowired UserDetailsService details;
@@ -225,8 +227,8 @@ class BookingPaymentTests {
     }
     @Test void expiredReservationWithoutCheckoutReleasesSeats() {
         var b=reserve();jdbc.update("UPDATE bookings SET expired_at=? WHERE id=?",LocalDateTime.now(clock).minusMinutes(1),b.id());
-        ReflectionTestUtils.setField(payments,"jobsEnabled",true);
-        try { payments.reconcilePending(); } finally { ReflectionTestUtils.setField(payments,"jobsEnabled",false); }
+        ReflectionTestUtils.setField(paymentReconcileScheduler,"jobsEnabled",true);
+        try { paymentReconcileScheduler.reconcilePending(); } finally { ReflectionTestUtils.setField(paymentReconcileScheduler,"jobsEnabled",false); }
         assertEquals(BookingStatus.EXPIRED,bookings.getBookingById(b.id()).bookingStatus());assertEquals(0,jdbc.queryForObject("SELECT COUNT(*) FROM seat_occupations",Integer.class));
     }
     @Test void checkoutCannotExtendHoldPastShowtime() {

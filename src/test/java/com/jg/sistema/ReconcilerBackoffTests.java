@@ -10,6 +10,7 @@ import com.jg.sistema.booking.domain.model.BookingStatus;
 import com.jg.sistema.booking.domain.model.PaymentStatus;
 import com.jg.sistema.payments.application.PaymentService;
 import com.jg.sistema.payments.application.port.PaymentGateway;
+import com.jg.sistema.payments.infrastructure.scheduling.PaymentReconcileScheduler;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -66,6 +67,7 @@ class ReconcilerBackoffTests {
     @Autowired JdbcTemplate jdbc;
     @Autowired BookingService bookings;
     @Autowired PaymentService payments;
+    @Autowired PaymentReconcileScheduler paymentReconcileScheduler;
     @Autowired UserDetailsService details;
     @MockitoBean PaymentGateway gateway;
     @MockitoBean Clock clock;
@@ -148,11 +150,11 @@ class ReconcilerBackoffTests {
     }
 
     void runReconcileCycle() {
-        ReflectionTestUtils.setField(payments, "jobsEnabled", true);
+        ReflectionTestUtils.setField(paymentReconcileScheduler, "jobsEnabled", true);
         try {
-            payments.reconcilePending();
+            paymentReconcileScheduler.reconcilePending();
         } finally {
-            ReflectionTestUtils.setField(payments, "jobsEnabled", false);
+            ReflectionTestUtils.setField(paymentReconcileScheduler, "jobsEnabled", false);
         }
     }
 
