@@ -52,15 +52,14 @@ public class JwtService implements TokenGeneratorPort {
     
     @Override
     public boolean validateToken(String token) {
+        return parseAndValidate(token).isPresent();
+    }
+
+    public Optional<Claims> parseAndValidate(String token) {
         try {
-            Jwts.parser()
-                    .clock(() -> Date.from(clock.instant()))
-                    .verifyWith(getSecretKey())
-                    .build()
-                    .parseSignedClaims(token);
-            return true;
-        }catch (JwtException ex){
-            return false;
+            return Optional.of(extractAllClaims(token));
+        } catch (JwtException | IllegalArgumentException ex) {
+            return Optional.empty();
         }
     }
 

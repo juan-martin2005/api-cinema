@@ -1,5 +1,6 @@
 package com.jg.sistema;
 
+import com.jg.sistema.auth.infrastructure.config.JwtAuthenticationFilter;
 import com.jg.sistema.auth.infrastructure.security.JwtService;
 import com.jg.sistema.booking.application.service.BookingService;
 import com.jg.sistema.booking.domain.exception.InvalidBookingException;
@@ -7,6 +8,7 @@ import com.jg.sistema.booking.domain.model.BookingStatus;
 import com.jg.sistema.movie.application.port.out.CloudStorePort;
 import com.jg.sistema.movie.infrastructure.controller.dto.MovieRequestDto;
 import com.jg.sistema.payments.application.port.PaymentGateway;
+import com.jg.sistema.user.application.port.out.UserRepositoryPort;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -15,6 +17,9 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.mock.web.MockFilterChain;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -43,6 +48,11 @@ import static org.hamcrest.Matchers.not;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.reset;
+import static org.mockito.Mockito.spy;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
@@ -64,6 +74,8 @@ class ContractAndRobustnessTests {
     UserDetailsService details;
     @Autowired
     JwtService jwt;
+    @Autowired
+    UserRepositoryPort userRepositoryPort;
     @Autowired
     ObjectMapper objectMapper;
 
@@ -239,5 +251,33 @@ class ContractAndRobustnessTests {
         var created = bookings.createBooking(show, elevenSeats.subList(0, 10));
         assertEquals(BookingStatus.PENDING, created.bookingStatus());
         assertEquals(10, created.details().size());
+    }
+
+    @Test
+    void jwtAuthenticationFilterParsesTokenOncePerRequest() throws Exception {
+        clear();
+        String token = jwt.generateToken("owner@example.test");
+        JwtService jwtSpy = spy(jwt);
+        JwtAuthenticationFilter singleParseFilter = new JwtAuthenticationFilter(jwtSpy, details, userRepositoryPort);
+
+        MockHttpServletRequest validReq = new MockHttpServletRequest();
+        validReq.addHeader("Authorization", "Bearer " + token);
+        singleParseFilter.doFilter(validReq, new MockHttpServletResponse(), new MockFilterChain());
+
+        assertNotNull(SecurityContextHolder.getContext().getAuthentication());
+        assertEquals("owner@example.test", SecurityContextHolder.getContext().getAuthentication().getName());
+        verify(jwtSpy, times(1)).parseAndValidate(token);
+        verify(jwtSpy, times(1)).extractAllClaims(token);
+        verify(jwtSpy, never()).validateToken(anyString());
+        verify(jwtSpy, never()).extractSubject(anyString());
+
+        clear();
+        reset(jwtSpy);
+        MockHttpServletRequest invalidReq = new MockHttpServletRequest();
+        invalidReq.addHeader("Authorization", "Bearer not-a-jwt");
+        singleParseFilter.doFilter(invalidReq, new MockHttpServletResponse(), new MockFilterChain());
+
+        assertNull(SecurityContextHolder.getContext().getAuthentication());
+        verify(jwtSpy, times(1)).parseAndValidate("not-a-jwt");
     }
 }

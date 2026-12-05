@@ -32,24 +32,27 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain filterChain) throws ServletException, IOException {
         String header = request.getHeader("Authorization");
 
-        if (header != null && header.startsWith("Bearer ")) {
+        if (header != null && header.startsWith("Bearer ")
+                && SecurityContextHolder.getContext().getAuthentication() == null) {
             String token = header.substring(7);
-
-            if(jwtService.validateToken(token) && SecurityContextHolder.getContext().getAuthentication() == null){
-                String userEmail = jwtService.extractSubject(token);
+            jwtService.parseAndValidate(token).ifPresent(claims -> {
+                String userEmail = claims.getSubject();
+                if (userEmail == null) {
+                    return;
+                }
                 try {
                     UserDetails userDetails = userDetailsService.loadUserByUsername(userEmail);
-                    Number version = jwtService.extractAllClaims(token).get("sessionVersion", Number.class);
+                    Number version = claims.get("sessionVersion", Number.class);
                     if (userDetails.isEnabled() && userDetails.isAccountNonLocked() && version != null
                             && version.longValue() == users.sessionVersion(userEmail)) {
-                        Authentication authentication = new UsernamePasswordAuthenticationToken(userDetails, null, userDetails.getAuthorities());
+                        Authentication authentication = new UsernamePasswordAuthenticationToken(
+                                userDetails, null, userDetails.getAuthorities());
                         SecurityContextHolder.getContext().setAuthentication(authentication);
                     }
                 } catch (AuthenticationException | UserNotFoundException ex) {
                     SecurityContextHolder.clearContext();
                 }
-
-            }
+            });
         }
 
         filterChain.doFilter(request, response);
