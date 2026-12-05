@@ -24,12 +24,15 @@ import com.jg.sistema.user.domain.exception.RolNotFoundException;
 import com.jg.sistema.user.domain.exception.UserNotFoundException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.security.authorization.AuthorizationDeniedException;
 import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 
@@ -38,10 +41,12 @@ import java.util.Map;
 
 @RestControllerAdvice
 public class GlobalExceptionHandler {
+
     @ExceptionHandler(ResponseStatusException.class)
     public ResponseEntity<?> status(ResponseStatusException ex) {
         return ResponseEntity.status(ex.getStatusCode()).body(new ErrorResponse("Request rejected", ex.getReason(), ex.getStatusCode().value()));
     }
+
     @ExceptionHandler({IllegalArgumentException.class, MethodArgumentTypeMismatchException.class})
     public ResponseEntity<?> invalidArgument(Exception ex) {
         return ResponseEntity.badRequest().body(new ErrorResponse("Invalid request", "Invalid parameter value", 400));
@@ -333,5 +338,35 @@ public class GlobalExceptionHandler {
                 405
         );
         return ResponseEntity.status(405).body(errorResponse);
+    }
+
+    @ExceptionHandler(HttpMessageNotReadableException.class)
+    public ResponseEntity<?> handleMessageNotReadable(HttpMessageNotReadableException ex) {
+        ErrorResponse errorResponse = new ErrorResponse(
+                "Malformed Request",
+                "Request body is invalid or contains unknown fields",
+                400
+        );
+        return ResponseEntity.status(400).body(errorResponse);
+    }
+
+    @ExceptionHandler(MaxUploadSizeExceededException.class)
+    public ResponseEntity<?> handleMaxUploadSizeExceeded(MaxUploadSizeExceededException ex) {
+        ErrorResponse errorResponse = new ErrorResponse(
+                "File Too Large",
+                "Uploaded file exceeds the maximum allowed size",
+                413
+        );
+        return ResponseEntity.status(413).body(errorResponse);
+    }
+
+    @ExceptionHandler(MissingServletRequestParameterException.class)
+    public ResponseEntity<?> handleMissingParameter(MissingServletRequestParameterException ex) {
+        ErrorResponse errorResponse = new ErrorResponse(
+                "Missing Parameter",
+                "Required parameter '" + ex.getParameterName() + "' is missing",
+                400
+        );
+        return ResponseEntity.status(400).body(errorResponse);
     }
 }
