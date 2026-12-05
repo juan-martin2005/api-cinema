@@ -20,10 +20,6 @@ public record Cinema(
         return new Cinema(id, null, null, null, null, null, null, null, null, null, null);
     }
 
-    public Cinema withImg(String newImg) {
-        return new Cinema(id, name, newImg, address, secondAddress, city, latitude, longitude, formats, roomQuantity, description);
-    }
-
     public Cinema create(String name, String img, String address, String secondAddress, String city,
                          Double latitude, Double longitude, Set<Format> formats, Integer roomQuantity, String description) {
         return new Cinema(id, name, img, address, secondAddress, city, latitude, longitude, formats, roomQuantity, description);

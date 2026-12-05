@@ -158,12 +158,6 @@ public class BookingService implements CreateBookingUseCase, GetBookingUseCase, 
 
     @Override
     @Transactional(readOnly = true)
-    public List<Booking> getBookings() {
-        return bookingRepositoryPort.findAll();
-    }
-
-    @Override
-    @Transactional(readOnly = true)
     public Booking getBookingById(UUID id) {
         Booking booking = bookingRepositoryPort.findById(id)
                 .orElseThrow(() -> new BookingNotFoundException("Booking with id " + id + " not found"));
@@ -187,15 +181,6 @@ public class BookingService implements CreateBookingUseCase, GetBookingUseCase, 
         if (userId == null) {
             throw new UserNotFoundException("User is not authenticated");
         }
-        return bookingRepositoryPort.findByUserId(userId);
-    }
-
-    @Override
-    @Transactional(readOnly = true)
-    public List<Booking> getBookingsByUserId(UUID userId) {
-        authorize(userId);
-        userRepositoryPort.findById(userId)
-                .orElseThrow(() -> new UserNotFoundException("User with id " + userId + " not found"));
         return bookingRepositoryPort.findByUserId(userId);
     }
 

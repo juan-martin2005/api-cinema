@@ -10,10 +10,8 @@ import java.util.UUID;
 public interface GetBookingUseCase {
     Page<Booking> findPage(Pageable pageable);
     List<Booking> getAllBookings();
-    List<Booking> getBookings();
     Booking getBookingById(UUID id);
     Booking getBookingByCode(String code);
     List<Booking> getMyBookings();
-    List<Booking> getBookingsByUserId(UUID userId);
     List<String> getOccupiedSeatsByShowTime(UUID showTimeId);
 }

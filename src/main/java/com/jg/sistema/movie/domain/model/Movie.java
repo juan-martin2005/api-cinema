@@ -22,12 +22,4 @@ public record Movie(
     public static Movie withId(UUID id) {
         return new Movie(id, null, null, null, null, null, null, null, null, null);
     }
-
-    public Movie withPosterUrl(String newPosterUrl) {
-        return new Movie(id, title, description, newPosterUrl, classification, duration, genre, isNewRelease, isPreSale, openingDate);
-    }
-
-    public Movie withIdAndPoster(UUID newId, String newPosterUrl) {
-        return new Movie(newId, title, description, newPosterUrl, classification, duration, genre, isNewRelease, isPreSale, openingDate);
-    }
 }

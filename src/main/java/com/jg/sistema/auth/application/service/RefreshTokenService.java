@@ -49,12 +49,6 @@ public class RefreshTokenService implements RefreshTokenUseCase {
     }
 
     @Override
-    public String createRefreshTokenOauth2(String email) {
-        User userOauth = userRepositoryPort.findByEmail(email).orElseThrow(()-> new UserNotFoundException("User not found"));
-        return createRefreshToken(userOauth.id());
-    }
-
-    @Override
     public RefreshToken verifyExpiration(RefreshToken token) {
         if(token.isExpired()){
             refreshTokenPort.deleteByUserId(token.userId());
@@ -85,11 +79,6 @@ public class RefreshTokenService implements RefreshTokenUseCase {
 
                 } )
                 .orElseThrow(()-> new RefreshTokenNotFoundException("Token refresh not found"));
-    }
-
-    @Override
-    public void deleteRefreshTokenByUser(UUID userId) {
-        refreshTokenPort.deleteByUserId(userId);
     }
 
     @Override

@@ -58,12 +58,6 @@ public class JwtService implements TokenGeneratorPort {
     }
 
     @Override
-    public List<String> extractRoles(String token) {
-        Claims claims = extractAllClaims(token);
-        return claims.get("roles", List.class);
-    }
-
-    @Override
     public String extractSubject(String token) {
         return extractAllClaims(token).getSubject();
     }

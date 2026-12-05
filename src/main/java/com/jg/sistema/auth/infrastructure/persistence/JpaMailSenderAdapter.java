@@ -9,27 +9,17 @@ import com.jg.sistema.user.domain.exception.UserNotFoundException;
 import com.jg.sistema.user.infrastructure.persistence.entities.UserEntity;
 import com.jg.sistema.user.infrastructure.persistence.repositories.PostgreSqlUserRepository;
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Value;
-import org.springframework.mail.SimpleMailMessage;
-import org.springframework.mail.javamail.JavaMailSender;
-import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Component;
 
 import java.util.Optional;
 
-@Slf4j
 @Component
 @RequiredArgsConstructor
 public class JpaMailSenderAdapter implements EmailSenderPort {
 
-    private final JavaMailSender mailSender;
     private final MailOutbox outbox;
     private final PostgreSqlEmailVerificationRepository emailVerificationRepository;
     private final PostgreSqlUserRepository userRepository;
-
-    @Value("${spring.mail.username}")
-    private String fronEmail;
 
     @Override
     public Optional<EmailVerification> getEmailVerificationByEmail(String email) {

@@ -4,7 +4,6 @@ import com.jg.sistema.cinema.infrastructure.persistence.entities.CinemaEntity;
 import jakarta.persistence.*;
 import lombok.*;
 
-import java.util.List;
 import java.util.UUID;
 
 @Entity
@@ -21,7 +20,6 @@ public class CinemaRoomEntity {
     private UUID id;
     private String name;
     private Integer capacity;
-    private Integer seatPerRow;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "cinema_id", referencedColumnName = "id")

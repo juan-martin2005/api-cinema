@@ -35,38 +35,4 @@ public record Booking(
     ) {
         this(id, code, showTimeId, userId, bookingStatus, paymentStatus, subTotal, tax, total, creatAt, expiredAt, Collections.emptyList());
     }
-
-    public Booking withDetails(List<BookingDetail> details) {
-        return new Booking(
-                id,
-                code,
-                showTimeId,
-                userId,
-                bookingStatus,
-                paymentStatus,
-                subTotal,
-                tax,
-                total,
-                creatAt,
-                expiredAt,
-                details
-        );
-    }
-
-    public Booking withStatus(BookingStatus newStatus, PaymentStatus newPaymentStatus) {
-        return new Booking(
-                id,
-                code,
-                showTimeId,
-                userId,
-                newStatus,
-                newPaymentStatus,
-                subTotal,
-                tax,
-                total,
-                creatAt,
-                expiredAt,
-                details
-        );
-    }
 }

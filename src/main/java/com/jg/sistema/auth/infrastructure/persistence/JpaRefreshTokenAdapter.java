@@ -27,22 +27,10 @@ public class JpaRefreshTokenAdapter implements RefreshTokenPort {
     private final PostgreSqlUserRepository userRepository;
 
     @Override
-    public Optional<RefreshToken> findById(Long id) {
-        return refreshTokenRepository.findById(id)
-                .map(RefreshTokenMapper::mapToDomain);
-    }
-
-    @Override
     @Transactional
     public Optional<RefreshToken> findByToken(String token) {
         String hasToken = hash256(token);
         return refreshTokenRepository.findByToken(hasToken)
-                .map(RefreshTokenMapper::mapToDomain);
-    }
-
-    @Override
-    public Optional<RefreshToken> findByUserId(UUID userId) {
-        return refreshTokenRepository.findByUser_Id(userId)
                 .map(RefreshTokenMapper::mapToDomain);
     }
 

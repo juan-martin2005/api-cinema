@@ -62,13 +62,6 @@ public class JpaBookingRepository implements BookingRepositoryPort {
     }
 
     @Override
-    public List<Booking> findByShowTimeId(UUID showTimeId) {
-        return postgreSqlBookingRepository.findByShowTimeEntityId(showTimeId).stream()
-                .map(BookingMapper::toDomain)
-                .collect(Collectors.toList());
-    }
-
-    @Override
     public List<String> findOccupiedSeatLabelsByShowTimeId(UUID showTimeId, LocalDateTime now) {
         return postgreSqlBookingRepository.findOccupiedSeatLabels(showTimeId, now);
     }

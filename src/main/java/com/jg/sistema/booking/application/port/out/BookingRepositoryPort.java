@@ -16,7 +16,6 @@ public interface BookingRepositoryPort {
     Optional<Booking> findByCode(String code);
     List<Booking> findAll();
     List<Booking> findByUserId(UUID userId);
-    List<Booking> findByShowTimeId(UUID showTimeId);
     List<String> findOccupiedSeatLabelsByShowTimeId(UUID showTimeId, LocalDateTime now);
     boolean existsByCode(String code);
 }

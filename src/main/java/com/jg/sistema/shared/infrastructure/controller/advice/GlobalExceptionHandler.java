@@ -121,16 +121,6 @@ public class GlobalExceptionHandler {
         return ResponseEntity.status(401).body(errorResponse);
     }
 
-//    @ExceptionHandler(InvalidTokenException.class)
-//    public ResponseEntity<?> handleInvalidTokenException(InvalidTokenException ex) {
-//        ErrorResponse errorResponse = new ErrorResponse(
-//                "Invalid Token",
-//                ex.getMessage(),
-//                401
-//        );
-//        return ResponseEntity.status(401).body(errorResponse);
-//    }
-
     @ExceptionHandler(AuthorizationDeniedException.class)
     public ResponseEntity<?> handleAuthorizationDeniedException(AuthorizationDeniedException ex) {
         ErrorResponse errorResponse = new ErrorResponse(

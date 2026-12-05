@@ -7,7 +7,4 @@ public class RoleMapper {
     public static Role toDomain(RoleEntity roleEntity) {
         return new Role(roleEntity.getId(), roleEntity.getName());
     }
-    public static RoleEntity toEntity(Role role) {
-        return new RoleEntity(role.id(), role.name());
-    }
 }

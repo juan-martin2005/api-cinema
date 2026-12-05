@@ -16,8 +16,6 @@ public interface PostgreSqlRefreshTokenRepository extends JpaRepository<RefreshT
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     Optional<RefreshTokenEntity> findByToken(String token);
 
-    Optional<RefreshTokenEntity> findByUser_Id(UUID userId);
-
     @Modifying
     @Query("DELETE FROM RefreshTokenEntity r WHERE r.user.id = :userId")
     void deleteByUserId(@Param("userId") UUID userId);

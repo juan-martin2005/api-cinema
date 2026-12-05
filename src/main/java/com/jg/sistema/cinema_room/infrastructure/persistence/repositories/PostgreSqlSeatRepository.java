@@ -7,7 +7,5 @@ import java.util.List;
 import java.util.UUID;
 
 public interface PostgreSqlSeatRepository extends JpaRepository<SeatEntity, UUID> {
-    List<SeatEntity> findByRoomId(UUID cinemaRoomId);
-
     List<SeatEntity> findByRoomIdOrderByRowAscNumberAsc(UUID cinemaRoomId);
 }

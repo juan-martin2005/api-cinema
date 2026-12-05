@@ -33,11 +33,6 @@ public class BookingDetailMapper {
                 .build();
     }
 
-    public static List<BookingDetail> toDomainList(List<BookingDetailEntity> entities) {
-        if (entities == null || entities.isEmpty()) return Collections.emptyList();
-        return entities.stream().map(BookingDetailMapper::toDomain).collect(Collectors.toList());
-    }
-
     public static List<BookingDetailResponseDto> toResponseList(List<BookingDetail> details) {
         if (details == null || details.isEmpty()) return Collections.emptyList();
         return details.stream().map(BookingDetailMapper::toResponse).collect(Collectors.toList());

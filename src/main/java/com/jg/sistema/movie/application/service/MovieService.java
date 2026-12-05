@@ -23,7 +23,6 @@ import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.io.IOException;
-import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
@@ -39,12 +38,6 @@ public class MovieService implements GetMovieUseCase, CreateMovieUseCase, Update
     public Page<Movie> search(Pageable pageable,String title,String genre) { return movieRepository.search(pageable,title,genre); }
     private final CloudStorePort cloudStorePort;
     private final CoordinationPort coordination;
-
-    @Override
-    @Transactional
-    public List<Movie> getAllMoviesWithFilter(String title, String genre) {
-        return movieRepository.findAllMovies(title, genre);
-    }
 
     @Override
     @Transactional
