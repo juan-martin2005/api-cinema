@@ -1,13 +1,20 @@
 package com.jg.sistema;
 
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import com.jg.sistema.booking.application.service.BookingService;
 import com.jg.sistema.booking.domain.model.Booking;
 import com.jg.sistema.booking.domain.model.BookingStatus;
+import com.jg.sistema.booking.domain.model.PaymentStatus;
 import com.jg.sistema.payments.application.PaymentService;
 import com.jg.sistema.payments.application.port.PaymentGateway;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -30,13 +37,18 @@ import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -283,5 +295,122 @@ class ReconcilerBackoffTests {
         assertEquals(0, jdbc.queryForObject("SELECT reconcile_attempts FROM bookings WHERE id=?", Integer.class, booking.id()));
         assertNull(jdbc.queryForObject("SELECT next_reconcile_at FROM bookings WHERE id=?", LocalDateTime.class, booking.id()));
         assertNotNull(bookings.getBookingById(booking.id()));
+    }
+
+    @Test
+    void failedRefundRespectsBackoffAndStopsAtMaxGenerations() {
+        Logger paymentLogger = (Logger) LoggerFactory.getLogger(PaymentService.class);
+        ListAppender<ILoggingEvent> appender = new ListAppender<>();
+        appender.start();
+        paymentLogger.addAppender(appender);
+        try {
+            jdbc.update("UPDATE show_times SET start_time=?, end_time=? WHERE id=?", now().plusHours(10), now().plusHours(12), show);
+            Booking booking = reserve();
+            payments.checkout(booking.id());
+            session.set(paid());
+            payments.reconcile(booking.id());
+            UUID attemptId = jdbc.queryForObject("SELECT id FROM payment_attempts WHERE booking_id=?", UUID.class, booking.id());
+
+            AtomicInteger calls = new AtomicInteger();
+            when(gateway.refund(anyString(), eq("pi_test"), isNull())).thenAnswer(inv -> {
+                int n = calls.incrementAndGet();
+                return new PaymentGateway.RefundResult("re_fail_" + n, n % 2 == 1 ? "failed" : "canceled");
+            });
+
+            payments.cancel(booking.id());
+            assertEquals(1, calls.get());
+            assertEquals(PaymentStatus.REFUND_PENDING, bookings.getBookingById(booking.id()).paymentStatus());
+            assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM seat_occupations WHERE booking_id=?", Integer.class, booking.id()));
+            assertNull(jdbc.queryForObject("SELECT refund_id FROM payment_attempts WHERE booking_id=?", String.class, booking.id()));
+            assertEquals(1, jdbc.queryForObject("SELECT refund_generation FROM payment_attempts WHERE booking_id=?", Integer.class, booking.id()));
+            assertEquals(1, jdbc.queryForObject("SELECT reconcile_attempts FROM bookings WHERE id=?", Integer.class, booking.id()));
+            assertEquals(now().plusSeconds(60),
+                    jdbc.queryForObject("SELECT next_reconcile_at FROM bookings WHERE id=?", LocalDateTime.class, booking.id()));
+
+            advanceSeconds(30);
+            runReconcileCycle();
+            payments.cancel(booking.id());
+            assertEquals(1, calls.get());
+            assertEquals(1, jdbc.queryForObject("SELECT refund_generation FROM payment_attempts WHERE booking_id=?", Integer.class, booking.id()));
+            assertEquals(PaymentStatus.REFUND_PENDING, bookings.getBookingById(booking.id()).paymentStatus());
+
+            for (int gen = 1; gen < 5; gen++) {
+                LocalDateTime nextAt = jdbc.queryForObject("SELECT next_reconcile_at FROM bookings WHERE id=?", LocalDateTime.class, booking.id());
+                assertNotNull(nextAt);
+                assertTrue(nextAt.isAfter(now()));
+                currentInstant.set(nextAt.atZone(ZONE).toInstant());
+                runReconcileCycle();
+                assertEquals(gen + 1, calls.get());
+                assertEquals(gen + 1, jdbc.queryForObject("SELECT refund_generation FROM payment_attempts WHERE booking_id=?", Integer.class, booking.id()));
+                assertEquals(PaymentStatus.REFUND_PENDING, bookings.getBookingById(booking.id()).paymentStatus());
+                assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM seat_occupations WHERE booking_id=?", Integer.class, booking.id()));
+            }
+
+            advanceSeconds(7200);
+            runReconcileCycle();
+            advanceSeconds(7200);
+            runReconcileCycle();
+            payments.cancel(booking.id());
+
+            ArgumentCaptor<String> keys = ArgumentCaptor.forClass(String.class);
+            verify(gateway, times(5)).refund(keys.capture(), eq("pi_test"), isNull());
+            assertEquals(List.of(
+                    "refund:" + attemptId + ":0",
+                    "refund:" + attemptId + ":1",
+                    "refund:" + attemptId + ":2",
+                    "refund:" + attemptId + ":3",
+                    "refund:" + attemptId + ":4"
+            ), keys.getAllValues());
+            assertEquals(5, jdbc.queryForObject("SELECT refund_generation FROM payment_attempts WHERE booking_id=?", Integer.class, booking.id()));
+            assertEquals(PaymentStatus.REFUND_PENDING, bookings.getBookingById(booking.id()).paymentStatus());
+            assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM seat_occupations WHERE booking_id=?", Integer.class, booking.id()));
+
+            List<ILoggingEvent> errorEvents = appender.list.stream()
+                    .filter(e -> e.getLevel() == Level.ERROR)
+                    .toList();
+            assertFalse(errorEvents.isEmpty());
+            assertTrue(errorEvents.stream().anyMatch(e -> e.getFormattedMessage().contains(booking.id().toString())));
+            assertTrue(errorEvents.stream().noneMatch(e ->
+                    e.getFormattedMessage().contains("sk_test") || e.getFormattedMessage().contains("pi_test")));
+        } finally {
+            paymentLogger.detachAppender(appender);
+        }
+    }
+
+    @Test
+    void maxRefundGenerationsCapIsConfigurable() {
+        ReflectionTestUtils.setField(payments, "maxRefundGenerations", 2);
+        try {
+            jdbc.update("UPDATE show_times SET start_time=?, end_time=? WHERE id=?", now().plusHours(10), now().plusHours(12), show);
+            Booking booking = reserve();
+            payments.checkout(booking.id());
+            session.set(paid());
+            payments.reconcile(booking.id());
+            UUID attemptId = jdbc.queryForObject("SELECT id FROM payment_attempts WHERE booking_id=?", UUID.class, booking.id());
+
+            AtomicInteger calls = new AtomicInteger();
+            when(gateway.refund(anyString(), eq("pi_test"), isNull())).thenAnswer(inv -> {
+                int n = calls.incrementAndGet();
+                return new PaymentGateway.RefundResult("re_cap_" + n, "failed");
+            });
+
+            payments.cancel(booking.id());
+            LocalDateTime nextAt = jdbc.queryForObject("SELECT next_reconcile_at FROM bookings WHERE id=?", LocalDateTime.class, booking.id());
+            assertNotNull(nextAt);
+            currentInstant.set(nextAt.atZone(ZONE).toInstant());
+            runReconcileCycle();
+
+            advanceSeconds(7200);
+            runReconcileCycle();
+
+            ArgumentCaptor<String> keys = ArgumentCaptor.forClass(String.class);
+            verify(gateway, times(2)).refund(keys.capture(), eq("pi_test"), isNull());
+            assertEquals(List.of("refund:" + attemptId + ":0", "refund:" + attemptId + ":1"), keys.getAllValues());
+            assertEquals(2, jdbc.queryForObject("SELECT refund_generation FROM payment_attempts WHERE booking_id=?", Integer.class, booking.id()));
+            assertEquals(PaymentStatus.REFUND_PENDING, bookings.getBookingById(booking.id()).paymentStatus());
+            assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM seat_occupations WHERE booking_id=?", Integer.class, booking.id()));
+        } finally {
+            ReflectionTestUtils.setField(payments, "maxRefundGenerations", 5);
+        }
     }
 }

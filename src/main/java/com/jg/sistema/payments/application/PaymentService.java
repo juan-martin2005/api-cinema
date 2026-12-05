@@ -34,6 +34,7 @@ public class PaymentService implements PaymentOperations {
     private final UserContextHolderPort current;
     private final Clock clock;
     @Value("${app.jobs-enabled:true}") private boolean jobsEnabled;
+    @Value("${app.max-refund-generations:5}") private int maxRefundGenerations;
     public record CheckoutResponse(String sessionId,String url,LocalDateTime expiresAt) {}
     private record Attempt(UUID id,UUID booking,String session,String state,LocalDateTime expires,String refund,int generation) {}
     private TransactionTemplate tx() { return new TransactionTemplate(manager); }
@@ -203,17 +204,43 @@ public class PaymentService implements PaymentOperations {
         if("open".equals(session.status()) && (expire || "CANCELLED".equals(bookingStatus))) session=gateway.expire(session.id());
         final var resolved=session;
         tx().executeWithoutResult(status -> apply(resolved,attempt(id),lock(id)));
-        String payment=jdbc.queryForObject("SELECT payment_status FROM bookings WHERE id=?",String.class,id);
-        if("REFUND_PENDING".equals(payment) && session.paid()) {
-            var refund=gateway.refund("refund:"+a.id()+":"+a.generation(),session.paymentIntent(),a.refund());
+        var bookingState=jdbc.queryForMap("SELECT payment_status,next_reconcile_at FROM bookings WHERE id=?",id);
+        if("REFUND_PENDING".equals(bookingState.get("payment_status")) && session.paid()) {
+            Attempt latest=attempt(id);
+            if(latest==null) return;
+            Object nextObj=bookingState.get("next_reconcile_at");
+            LocalDateTime nextAt=nextObj==null?null:date(nextObj);
+            if(latest.refund()==null) {
+                if(latest.generation()>=maxRefundGenerations) {
+                    log.error("Automatic refund generation cap ({}) reached for reservation {}; manual intervention required",maxRefundGenerations,id);
+                    if(nextAt==null || !nextAt.isAfter(now())) {
+                        recordReconcileFailure(id);
+                    }
+                    return;
+                }
+                if(latest.generation()>0 && nextAt!=null && nextAt.isAfter(now())) {
+                    return;
+                }
+            }
+            var refund=gateway.refund("refund:"+latest.id()+":"+latest.generation(),session.paymentIntent(),latest.refund());
             tx().executeWithoutResult(status -> {
-                lock(id);
-                jdbc.update("UPDATE payment_attempts SET refund_id=?,state=?,updated_at=? WHERE id=?",refund.id(),"succeeded".equals(refund.status())?"REFUNDED":"REFUNDING",now(),a.id());
+                var b=lock(id);
+                if(!"REFUND_PENDING".equals(b.get("payment_status"))) return;
+                Attempt locked=attempt(id);
+                if(locked==null || locked.generation()!=latest.generation()) return;
                 if("succeeded".equals(refund.status())) {
-                    jdbc.update("UPDATE bookings SET payment_status='REFUNDED',reconcile_attempts=0,next_reconcile_at=NULL WHERE id=?",id);release(id);
+                    jdbc.update("UPDATE payment_attempts SET refund_id=?,state=?,updated_at=? WHERE id=?",refund.id(),"REFUNDED",now(),locked.id());
+                    jdbc.update("UPDATE bookings SET payment_status='REFUNDED',reconcile_attempts=0,next_reconcile_at=NULL WHERE id=?",id);
+                    release(id);
                 } else if("failed".equals(refund.status()) || "canceled".equals(refund.status())) {
-                    jdbc.update("UPDATE payment_attempts SET refund_id=NULL,refund_generation=refund_generation+1,state='REFUND_RETRY' WHERE id=?",a.id());
+                    int nextGeneration=locked.generation()+1;
+                    jdbc.update("UPDATE payment_attempts SET refund_id=NULL,refund_generation=?,state='REFUND_RETRY',updated_at=? WHERE id=?",nextGeneration,now(),locked.id());
+                    scheduleBackoffLocked(id,b);
+                    if(nextGeneration>=maxRefundGenerations) {
+                        log.error("Automatic refund generation cap ({}) reached for reservation {}; manual intervention required",maxRefundGenerations,id);
+                    }
                 } else {
+                    jdbc.update("UPDATE payment_attempts SET refund_id=?,state=?,updated_at=? WHERE id=?",refund.id(),"REFUNDING",now(),locked.id());
                     resetBackoffLocked(id);
                 }
             });
