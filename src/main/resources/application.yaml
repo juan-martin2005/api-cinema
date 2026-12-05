@@ -1,6 +1,8 @@
 spring:
   config:
     import: optional:file:.env[.properties]
+  profiles:
+    default: ${SPRING_PROFILES_ACTIVE:default}
   application:
     name: api-cinema
   jackson:
@@ -20,6 +22,8 @@ spring:
     baseline-on-migrate: false
   data:
     redis:
+      repositories:
+        enabled: false
       host: ${REDIS_HOST:localhost}
       port: ${REDIS_PORT:6379}
       connect-timeout: 500ms
@@ -40,7 +44,6 @@ spring:
           facebook:
             client-id: ${FACEBOOK_CLIENT_ID:disabled}
             client-secret: ${FACEBOOK_CLIENT_SECRET:disabled}
-            scope: email,public_profile
         provider:
           facebook:
             user-info-uri: ${FACEBOOK_USER_INFO_URI:https://graph.facebook.com/me?fields=id,email,first_name,last_name}
