@@ -23,8 +23,12 @@ public class AuthRateLimiter {
     @Scheduled(fixedDelay=300000)
     public void cleanup() {
         if(!jobsEnabled) return;
-        jdbc.update("DELETE FROM auth_limits WHERE expires_at<?",LocalDateTime.now(clock).minusDays(1));
-        jdbc.update("DELETE FROM oauth_codes WHERE expires_at<?",LocalDateTime.now(clock));
+        LocalDateTime now = LocalDateTime.now(clock);
+        jdbc.update("DELETE FROM auth_limits WHERE expires_at<?", now.minusDays(1));
+        jdbc.update("DELETE FROM oauth_codes WHERE expires_at<?", now);
+        jdbc.update("DELETE FROM refresh_token WHERE expiry_date<?", OffsetDateTime.ofInstant(Instant.now(clock), ZoneOffset.UTC));
+        jdbc.update("DELETE FROM email_verifications WHERE expires_at<?", now);
+        jdbc.update("DELETE FROM mail_outbox WHERE sent=TRUE AND next_attempt<?", now.minusDays(7));
     }
     public void check(String key, int limit, Duration window) {
         var tx = new TransactionTemplate(manager);
