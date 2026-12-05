@@ -5,9 +5,8 @@ import java.util.*;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
-import org.springframework.web.server.ResponseStatusException;
-import static org.springframework.http.HttpStatus.NOT_FOUND;
 import com.jg.sistema.shared.application.port.CoordinationPort;
+import com.jg.sistema.shared.domain.exception.ResourceNotFoundException;
 @Repository @RequiredArgsConstructor
 public class JdbcCoordination implements CoordinationPort {
 
@@ -16,7 +15,7 @@ public class JdbcCoordination implements CoordinationPort {
 
     private void lock(String table, UUID id) {
         if (jdbc.queryForList("SELECT id FROM " + table + " WHERE id=? FOR UPDATE", id).isEmpty())
-            throw new ResponseStatusException(NOT_FOUND, "Resource not found");
+            throw new ResourceNotFoundException("Resource not found");
     }
 
     public void lockShowTime(UUID id) { lock("show_times", id); }

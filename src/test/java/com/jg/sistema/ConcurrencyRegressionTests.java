@@ -9,6 +9,7 @@ import com.jg.sistema.booking.domain.model.BookingStatus;
 import com.jg.sistema.booking.domain.model.PaymentStatus;
 import com.jg.sistema.payments.application.PaymentService;
 import com.jg.sistema.payments.application.port.PaymentGateway;
+import com.jg.sistema.payments.domain.exception.PaymentConflictException;
 import com.jg.sistema.user.application.command.ChangePasswordCommand;
 import com.jg.sistema.user.application.service.UserService;
 import org.junit.jupiter.api.AfterEach;
@@ -29,7 +30,6 @@ import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
-import org.springframework.web.server.ResponseStatusException;
 
 import java.math.BigDecimal;
 import java.time.Clock;
@@ -153,9 +153,8 @@ class ConcurrencyRegressionTests {
         assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM payment_attempts WHERE booking_id=?", Integer.class, b.id()));
         assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM seat_occupations WHERE booking_id=?", Integer.class, b.id()));
 
-        ResponseStatusException ex = assertThrows(ResponseStatusException.class, () -> payments.cancel(b.id()));
-        assertEquals(409, ex.getStatusCode().value());
-        assertEquals("Paid reservation without payment attempt requires manual refund", ex.getReason());
+        PaymentConflictException ex = assertThrows(PaymentConflictException.class, () -> payments.cancel(b.id()));
+        assertEquals("Paid reservation without payment attempt requires manual refund", ex.getMessage());
 
         String token = jwt.generateToken("owner@example.test");
         mvc.perform(MockMvcRequestBuilders.put("/api/bookings/" + b.id() + "/cancel")

@@ -17,6 +17,12 @@ import com.jg.sistema.movie.domain.exception.ImageStorageException;
 import com.jg.sistema.movie.domain.exception.InvalidTypeFileException;
 import com.jg.sistema.movie.domain.exception.MovieAlreadyExistsException;
 import com.jg.sistema.movie.domain.exception.MovieNotFoundException;
+import com.jg.sistema.payments.domain.exception.InvalidPaymentRequestException;
+import com.jg.sistema.payments.domain.exception.PaymentConflictException;
+import com.jg.sistema.payments.domain.exception.PaymentForbiddenException;
+import com.jg.sistema.payments.domain.exception.PaymentGatewayException;
+import com.jg.sistema.payments.domain.exception.PaymentNotFoundException;
+import com.jg.sistema.shared.domain.exception.ResourceNotFoundException;
 import com.jg.sistema.show_time.domain.exception.InvalidTimeException;
 import com.jg.sistema.show_time.domain.exception.ShowTimeAlreadyExistException;
 import com.jg.sistema.show_time.domain.exception.ShowTimeNotFoundException;
@@ -48,6 +54,31 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(ResponseStatusException.class)
     public ResponseEntity<?> status(ResponseStatusException ex) {
         return ResponseEntity.status(ex.getStatusCode()).body(new ErrorResponse("Request rejected", ex.getReason(), ex.getStatusCode().value()));
+    }
+
+    @ExceptionHandler({PaymentNotFoundException.class, ResourceNotFoundException.class})
+    public ResponseEntity<?> handlePaymentAndResourceNotFound(RuntimeException ex) {
+        return ResponseEntity.status(404).body(new ErrorResponse("Request rejected", ex.getMessage(), 404));
+    }
+
+    @ExceptionHandler(PaymentForbiddenException.class)
+    public ResponseEntity<?> handlePaymentForbidden(PaymentForbiddenException ex) {
+        return ResponseEntity.status(403).body(new ErrorResponse("Request rejected", ex.getMessage(), 403));
+    }
+
+    @ExceptionHandler(PaymentConflictException.class)
+    public ResponseEntity<?> handlePaymentConflict(PaymentConflictException ex) {
+        return ResponseEntity.status(409).body(new ErrorResponse("Request rejected", ex.getMessage(), 409));
+    }
+
+    @ExceptionHandler(PaymentGatewayException.class)
+    public ResponseEntity<?> handlePaymentGateway(PaymentGatewayException ex) {
+        return ResponseEntity.status(502).body(new ErrorResponse("Request rejected", ex.getMessage(), 502));
+    }
+
+    @ExceptionHandler(InvalidPaymentRequestException.class)
+    public ResponseEntity<?> handleInvalidPaymentRequest(InvalidPaymentRequestException ex) {
+        return ResponseEntity.status(400).body(new ErrorResponse("Request rejected", ex.getMessage(), 400));
     }
 
     @ExceptionHandler({IllegalArgumentException.class, MethodArgumentTypeMismatchException.class})

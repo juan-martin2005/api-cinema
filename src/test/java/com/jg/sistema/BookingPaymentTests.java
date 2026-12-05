@@ -13,6 +13,8 @@ import com.jg.sistema.booking.domain.exception.InvalidBookingException;
 import com.jg.sistema.booking.domain.model.*;
 import com.jg.sistema.payments.application.PaymentService;
 import com.jg.sistema.payments.application.port.PaymentGateway;
+import com.jg.sistema.payments.domain.exception.PaymentConflictException;
+import com.jg.sistema.payments.domain.exception.PaymentForbiddenException;
 import com.jg.sistema.payments.infrastructure.scheduling.PaymentReconcileScheduler;
 import com.jg.sistema.show_time.application.service.ShowTimeService;
 import com.jg.sistema.show_time.domain.model.ShowTime;
@@ -122,7 +124,7 @@ class BookingPaymentTests {
         jdbc.update("INSERT INTO users(id,email,is_active,is_verified) VALUES (?,'other@example.test',TRUE,TRUE)",id);
         var principal=details.loadUserByUsername("other@example.test");SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(principal,null,principal.getAuthorities()));
         assertEquals(403,assertThrows(ResponseStatusException.class,()->bookings.getBookingById(b.id())).getStatusCode().value());
-        assertThrows(ResponseStatusException.class,()->payments.cancel(b.id()));
+        assertEquals("Reservation belongs to another user",assertThrows(PaymentForbiddenException.class,()->payments.cancel(b.id())).getMessage());
     }
     @Test void concurrentReservationHasExactlyOneWinner() throws Exception {
         var barrier=new CyclicBarrier(2);
@@ -151,7 +153,7 @@ class BookingPaymentTests {
         assertEquals(1,jdbc.queryForObject("SELECT COUNT(*) FROM payment_events",Integer.class));
     }
     @Test void unpaidPaymentCannotBeConfirmed() {
-        var b=reserve();payments.checkout(b.id());assertThrows(ResponseStatusException.class,()->payments.reconcile(b.id()));
+        var b=reserve();payments.checkout(b.id());assertEquals("Stripe has not confirmed a payment for this reservation",assertThrows(PaymentConflictException.class,()->payments.reconcile(b.id())).getMessage());
         assertEquals(BookingStatus.PENDING,bookings.getBookingById(b.id()).bookingStatus());
     }
     @Test void refundIsNotMarkedCompleteUntilStripeSucceeds() {
@@ -165,7 +167,7 @@ class BookingPaymentTests {
     }
     @Test void invalidAmountCannotConfirm() {
         var b=reserve();payments.checkout(b.id());var s=paid();session.set(new PaymentGateway.Checkout(s.id(),s.url(),s.paymentIntent(),"complete",true,1,"pen",s.expiresAt(),s.bookingId(),s.attemptId()));
-        assertThrows(ResponseStatusException.class,()->payments.reconcile(b.id()));
+        assertEquals("Stripe payment does not match the reservation",assertThrows(PaymentConflictException.class,()->payments.reconcile(b.id())).getMessage());
         assertEquals(BookingStatus.PENDING,bookings.getBookingById(b.id()).bookingStatus());
     }
     @Test void jwtRejectsDisabledAccountAndRetiredPermissions() throws Exception {
@@ -233,7 +235,7 @@ class BookingPaymentTests {
     }
     @Test void checkoutCannotExtendHoldPastShowtime() {
         var b=reserve();jdbc.update("UPDATE show_times SET start_time=? WHERE id=?",LocalDateTime.now(clock).plusMinutes(20),show);
-        assertEquals(409,assertThrows(ResponseStatusException.class,()->payments.checkout(b.id())).getStatusCode().value());
+        assertEquals("Checkout requires at least 35 minutes before showtime",assertThrows(PaymentConflictException.class,()->payments.checkout(b.id())).getMessage());
         assertEquals(0,jdbc.queryForObject("SELECT COUNT(*) FROM payment_attempts",Integer.class));
     }
     @Test void otpAttemptsAreLimitedAndMailIsDurable() {

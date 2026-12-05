@@ -5,6 +5,11 @@ import com.jg.sistema.payments.application.port.out.PaymentPersistencePort;
 import com.jg.sistema.payments.application.port.out.PaymentPersistencePort.BookingPaymentState;
 import com.jg.sistema.payments.application.port.out.PaymentPersistencePort.LockedBooking;
 import com.jg.sistema.payments.application.port.out.PaymentPersistencePort.PaymentAttempt;
+import com.jg.sistema.payments.domain.exception.InvalidPaymentRequestException;
+import com.jg.sistema.payments.domain.exception.PaymentConflictException;
+import com.jg.sistema.payments.domain.exception.PaymentForbiddenException;
+import com.jg.sistema.payments.domain.exception.PaymentGatewayException;
+import com.jg.sistema.payments.domain.exception.PaymentNotFoundException;
 import com.jg.sistema.booking.application.port.out.BookingRepositoryPort;
 import com.jg.sistema.booking.domain.model.Booking;
 import com.jg.sistema.booking.domain.model.BookingStatus;
@@ -12,12 +17,10 @@ import com.jg.sistema.user.application.port.out.UserContextHolderPort;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
-import org.springframework.web.server.ResponseStatusException;
 import org.springframework.beans.factory.annotation.Value;
 import java.math.BigDecimal;
 import java.time.*;
 import java.util.*;
-import static org.springframework.http.HttpStatus.*;
 
 /** External calls are outside transactions; durable attempts are retried with the same idempotency key. */
 @Service @RequiredArgsConstructor @Slf4j
@@ -79,11 +82,11 @@ public class PaymentService implements PaymentOperations {
     }
     private LockedBooking lock(UUID id) {
         return persistence.lockBooking(id)
-                .orElseThrow(() -> new ResponseStatusException(NOT_FOUND, "Reservation not found"));
+                .orElseThrow(() -> new PaymentNotFoundException("Reservation not found"));
     }
     private void authorize(LockedBooking b) {
         if(current.getCurrentUserId()==null || (!current.isAdmin() && !current.getCurrentUserId().equals(b.userId())))
-            throw new ResponseStatusException(FORBIDDEN,"Reservation belongs to another user");
+            throw new PaymentForbiddenException("Reservation belongs to another user");
     }
     private PaymentAttempt attempt(UUID booking) {
         return persistence.findAttemptByBookingId(booking).orElse(null);
@@ -93,12 +96,12 @@ public class PaymentService implements PaymentOperations {
         PaymentAttempt a=persistence.inTransaction(() -> {
             var b=lock(id);authorize(b);
             if(!"PENDING".equals(b.bookingStatus()) || !b.expiredAt().isAfter(now()))
-                throw new ResponseStatusException(CONFLICT,"Reservation is not pending or has expired");
+                throw new PaymentConflictException("Reservation is not pending or has expired");
             PaymentAttempt existing=attempt(id);
             if(existing!=null) return existing;
             LocalDateTime start=persistence.findShowTimeStart(b.showTimeId());
             if(start.isBefore(now().plusMinutes(35)))
-                throw new ResponseStatusException(CONFLICT,"Checkout requires at least 35 minutes before showtime");
+                throw new PaymentConflictException("Checkout requires at least 35 minutes before showtime");
             UUID aid=UUID.randomUUID();
             var expires=now().plusMinutes(31).withNano(0);
             var updatedAt=now();
@@ -120,7 +123,7 @@ public class PaymentService implements PaymentOperations {
                 else persistence.markCancelPendingBookingUnpaid(a.bookingId());
                 release(a.bookingId());
             });
-            throw new ResponseStatusException(BAD_GATEWAY,"Checkout could not be created; reservation released",ex);
+            throw new PaymentGatewayException("Checkout could not be created; reservation released",ex);
         }
         persistence.inTransactionWithoutResult(() -> {
             var b=lock(a.bookingId()); verify(session,a,b);
@@ -135,26 +138,26 @@ public class PaymentService implements PaymentOperations {
         recover(id,false);
         Booking result=bookings.findById(id).orElseThrow();
         if(result.bookingStatus()!=BookingStatus.CONFIRMED)
-            throw new ResponseStatusException(CONFLICT,"Stripe has not confirmed a payment for this reservation");
+            throw new PaymentConflictException("Stripe has not confirmed a payment for this reservation");
         return result;
     }
     public Booking cancel(UUID id) {
         persistence.inTransactionWithoutResult(() -> {
             var b=lock(id);authorize(b);
-            if("USED".equals(b.bookingStatus())) throw new ResponseStatusException(CONFLICT,"Used reservation cannot be cancelled");
+            if("USED".equals(b.bookingStatus())) throw new PaymentConflictException("Used reservation cannot be cancelled");
             LocalDateTime start=persistence.findShowTimeStart(b.showTimeId());
-            if(!start.isAfter(now())) throw new ResponseStatusException(CONFLICT,"Showtime has already started");
-            if(!List.of("PENDING","CONFIRMED","CANCELLED").contains(b.bookingStatus())) throw new ResponseStatusException(CONFLICT,"Reservation cannot be cancelled");
+            if(!start.isAfter(now())) throw new PaymentConflictException("Showtime has already started");
+            if(!List.of("PENDING","CONFIRMED","CANCELLED").contains(b.bookingStatus())) throw new PaymentConflictException("Reservation cannot be cancelled");
             PaymentAttempt existing=attempt(id);
             if(existing==null && ("PAID".equals(b.paymentStatus()) || "REFUND_PENDING".equals(b.paymentStatus()))) {
-                throw new ResponseStatusException(CONFLICT,"Paid reservation without payment attempt requires manual refund");
+                throw new PaymentConflictException("Paid reservation without payment attempt requires manual refund");
             }
             if(!"CANCELLED".equals(b.bookingStatus()))
                 persistence.markBookingCancelled(id,"PAID".equals(b.paymentStatus())?"REFUND_PENDING":"CANCEL_PENDING");
             if(existing==null && !"REFUNDED".equals(b.paymentStatus())) { release(id); persistence.markBookingUnpaid(id); }
         });
         try { recover(id,false); }
-        catch (ResponseStatusException ex) { log.warn("Cancellation queued for reconciliation: {}",id); }
+        catch (RuntimeException ex) { log.warn("Cancellation queued for reconciliation: {}",id); }
         return bookings.findById(id).orElseThrow();
     }
     public void webhook(String body,String signature) {
@@ -163,11 +166,11 @@ public class PaymentService implements PaymentOperations {
         var session=gateway.retrieve(event.sessionId());
         UUID id;
         try { id=UUID.fromString(session.bookingId()); }
-        catch(Exception ex) { throw new ResponseStatusException(BAD_REQUEST,"Missing reservation metadata"); }
+        catch(Exception ex) { throw new InvalidPaymentRequestException("Missing reservation metadata"); }
         persistence.inTransactionWithoutResult(() -> {
             var b=lock(id);
             if(persistence.hasProcessedEvent(event.id())) return;
-            var a=attempt(id); if(a==null) throw new ResponseStatusException(CONFLICT,"Payment attempt is not yet available");
+            var a=attempt(id); if(a==null) throw new PaymentConflictException("Payment attempt is not yet available");
             apply(session,a,b);
             persistence.recordEvent(event.id(),now());
         });
@@ -177,7 +180,7 @@ public class PaymentService implements PaymentOperations {
         if(!a.id().toString().equals(s.attemptId()) || !a.bookingId().toString().equals(s.bookingId())
                 || !"pen".equalsIgnoreCase(s.currency()) || b.total().movePointRight(2).longValueExact()!=s.amount()
                 || (a.sessionId()!=null && !a.sessionId().equals(s.id())))
-            throw new ResponseStatusException(CONFLICT,"Stripe payment does not match the reservation");
+            throw new PaymentConflictException("Stripe payment does not match the reservation");
     }
     private void apply(PaymentGateway.Checkout s,PaymentAttempt a,LockedBooking b) {
         verify(s,a,b);
