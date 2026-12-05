@@ -2,6 +2,8 @@ package com.jg.sistema;
 
 import com.jg.sistema.auth.infrastructure.security.JwtService;
 import com.jg.sistema.booking.application.service.BookingService;
+import com.jg.sistema.booking.domain.exception.InvalidBookingException;
+import com.jg.sistema.booking.domain.model.BookingStatus;
 import com.jg.sistema.movie.application.port.out.CloudStorePort;
 import com.jg.sistema.movie.infrastructure.controller.dto.MovieRequestDto;
 import com.jg.sistema.payments.application.port.PaymentGateway;
@@ -30,6 +32,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -216,5 +219,25 @@ class ContractAndRobustnessTests {
                 .andExpect(jsonPath("$.message", not(containsString("Cloudinary timeout"))));
 
         assertEquals(beforeCount, jdbc.queryForObject("SELECT COUNT(*) FROM movies", Integer.class));
+    }
+
+    @Test
+    void bookingServiceRejectsMoreThanTenSeatsDirectly() {
+        List<UUID> elevenSeats = new ArrayList<>();
+        elevenSeats.add(seat);
+        for (int i = 2; i <= 11; i++) {
+            UUID extraSeat = UUID.randomUUID();
+            jdbc.update("INSERT INTO seats(id,\"row\",number,pos_x,pos_y,room_id) VALUES (?,'A',?,?,0,?)",
+                    extraSeat, i, i - 1, room);
+            elevenSeats.add(extraSeat);
+        }
+        jdbc.update("UPDATE cinema_rooms SET capacity=11 WHERE id=?", room);
+
+        assertThrows(InvalidBookingException.class, () -> bookings.createBooking(show, elevenSeats));
+        assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM bookings", Integer.class));
+
+        var created = bookings.createBooking(show, elevenSeats.subList(0, 10));
+        assertEquals(BookingStatus.PENDING, created.bookingStatus());
+        assertEquals(10, created.details().size());
     }
 }

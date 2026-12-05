@@ -47,6 +47,8 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class BookingService implements CreateBookingUseCase, GetBookingUseCase, CancelBookingUseCase, ConfirmBookingUseCase, UseBookingUseCase {
 
+    private static final int MAX_SEATS_PER_BOOKING = 10;
+
     private final BookingRepositoryPort bookingRepositoryPort;
     private final ShowTimeRepositoryPort showTimeRepositoryPort;
     private final SeatRepositoryPort seatRepositoryPort;
@@ -83,6 +85,9 @@ public class BookingService implements CreateBookingUseCase, GetBookingUseCase, 
 
         if (seatIds == null || seatIds.isEmpty()) {
             throw new InvalidBookingException("At least one seat must be selected");
+        }
+        if (seatIds.size() > MAX_SEATS_PER_BOOKING) {
+            throw new InvalidBookingException("A maximum of " + MAX_SEATS_PER_BOOKING + " seats can be booked at once");
         }
 
         List<UUID> distinctSeatIds = seatIds.stream().distinct().toList();
