@@ -1,5 +1,6 @@
 package com.jg.sistema.show_time.infrastructure.persistence.entities;
 
+import com.jg.sistema.cinema.infrastructure.persistence.entities.FormatEntity;
 import com.jg.sistema.cinema_room.infrastructure.persistence.entities.CinemaRoomEntity;
 import com.jg.sistema.movie.infrastructure.persistence.entities.MovieEntity;
 import jakarta.persistence.*;
@@ -21,7 +22,7 @@ public class ShowTimeEntity {
     private UUID id;
     @ManyToOne(fetch = FetchType.EAGER)
     @JoinColumn(name = "format_id")
-    private com.jg.sistema.cinema.infrastructure.persistence.entities.FormatEntity format;
+    private FormatEntity format;
 
     @ManyToOne
     private MovieEntity movie;

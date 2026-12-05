@@ -1,5 +1,7 @@
 package com.jg.sistema.show_time.infrastructure.persistence.mapper;
 
+import com.jg.sistema.cinema.domain.model.Format;
+import com.jg.sistema.cinema.infrastructure.persistence.mapper.FormatMapper;
 import com.jg.sistema.cinema_room.domain.model.CinemaRoom;
 import com.jg.sistema.cinema_room.infrastructure.persistence.mapper.CinemaRoomMapper;
 import com.jg.sistema.movie.domain.model.Movie;
@@ -8,10 +10,6 @@ import com.jg.sistema.show_time.domain.model.ShowTime;
 import com.jg.sistema.show_time.infrastructure.controller.dto.ShowTimeRequestDto;
 import com.jg.sistema.show_time.infrastructure.controller.dto.ShowTimeResponseDto;
 import com.jg.sistema.show_time.infrastructure.persistence.entities.ShowTimeEntity;
-
-import java.util.ArrayList;
-import java.util.Collections;
-import java.util.List;
 
 public class ShowTimeMapper {
 
@@ -23,7 +21,7 @@ public class ShowTimeMapper {
                 CinemaRoomMapper.toDomain(entity.getCinemaRoom()),
                 entity.getStartTime(),
                 entity.getEndTime(),
-                com.jg.sistema.cinema.infrastructure.persistence.mapper.FormatMapper.toDomain(entity.getFormat())
+                FormatMapper.toDomain(entity.getFormat())
         );
     }
 
@@ -35,7 +33,7 @@ public class ShowTimeMapper {
                 .cinemaRoom(CinemaRoomMapper.toEntity(showTime.cinemaRoom()))
                 .startTime(showTime.startTime())
                 .endTime(showTime.endTime())
-                .format(com.jg.sistema.cinema.infrastructure.persistence.mapper.FormatMapper.toEntity(showTime.format()))
+                .format(FormatMapper.toEntity(showTime.format()))
                 .build();
     }
 
@@ -47,7 +45,7 @@ public class ShowTimeMapper {
                 CinemaRoom.withId(req.cinemaRoomId()),
                 req.startTime(),
                 null,
-                new com.jg.sistema.cinema.domain.model.Format(req.formatId(), null, null)
+                new Format(req.formatId(), null, null)
         );
     }
 

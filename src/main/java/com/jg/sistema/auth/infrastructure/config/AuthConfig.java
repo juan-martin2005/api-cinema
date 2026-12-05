@@ -12,6 +12,8 @@ import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
+import java.util.Locale;
+
 @Configuration
 @RequiredArgsConstructor
 public class AuthConfig {
@@ -25,7 +27,7 @@ public class AuthConfig {
 
     @Bean
     public UserDetailsService userDetailsService() {
-        return  username -> new UserDetailCustom(userRepository.findByEmailWithRoles(username.strip().toLowerCase(java.util.Locale.ROOT)).orElseThrow(() -> new UserNotFoundException("User not found")));
+        return  username -> new UserDetailCustom(userRepository.findByEmailWithRoles(username.strip().toLowerCase(Locale.ROOT)).orElseThrow(() -> new UserNotFoundException("User not found")));
     }
 
     @Bean

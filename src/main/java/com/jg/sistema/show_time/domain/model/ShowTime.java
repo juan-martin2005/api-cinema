@@ -1,5 +1,6 @@
 package com.jg.sistema.show_time.domain.model;
 
+import com.jg.sistema.cinema.domain.model.Format;
 import com.jg.sistema.cinema_room.domain.model.CinemaRoom;
 import com.jg.sistema.movie.domain.model.Movie;
 import com.jg.sistema.show_time.domain.exception.InvalidTimeException;
@@ -13,7 +14,7 @@ public record ShowTime(
         CinemaRoom cinemaRoom,
         LocalDateTime startTime,
         LocalDateTime endTime,
-        com.jg.sistema.cinema.domain.model.Format format
+        Format format
 ) {
     public ShowTime(UUID id, Movie movie, CinemaRoom room, LocalDateTime start, LocalDateTime end) {
         this(id, movie, room, start, end, null);

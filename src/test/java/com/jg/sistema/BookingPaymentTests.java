@@ -1,20 +1,33 @@
 package com.jg.sistema;
 
+import com.jg.sistema.auth.application.service.EmailService;
+import com.jg.sistema.auth.application.service.OAuthAccountService;
+import com.jg.sistema.auth.application.service.RefreshTokenService;
+import com.jg.sistema.auth.domain.exception.RefreshTokenExpiredException;
+import com.jg.sistema.auth.domain.exception.RefreshTokenNotFoundException;
+import com.jg.sistema.auth.domain.exception.VerifyCodeException;
+import com.jg.sistema.auth.infrastructure.config.JwtAuthenticationFilter;
+import com.jg.sistema.auth.infrastructure.security.JwtService;
 import com.jg.sistema.booking.application.service.BookingService;
 import com.jg.sistema.booking.domain.model.*;
 import com.jg.sistema.payments.application.PaymentService;
 import com.jg.sistema.payments.application.port.PaymentGateway;
 import com.jg.sistema.show_time.application.service.ShowTimeService;
 import com.jg.sistema.show_time.domain.model.ShowTime;
+import com.jg.sistema.movie.application.service.MovieService;
 import com.jg.sistema.movie.domain.model.Movie;
+import com.jg.sistema.cinema_room.application.service.CinemaRoomService;
 import com.jg.sistema.cinema_room.domain.model.CinemaRoom;
+import com.jg.sistema.cinema_room.domain.model.Seat;
+import com.jg.sistema.cinema.domain.model.Cinema;
 import com.jg.sistema.cinema.domain.model.Format;
 import com.jg.sistema.user.application.service.UserService;
-import com.jg.sistema.auth.infrastructure.security.JwtService;
-import com.jg.sistema.auth.infrastructure.config.JwtAuthenticationFilter;
 import org.junit.jupiter.api.*;
+import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.http.HttpStatus;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -22,6 +35,10 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.mock.web.*;
+import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
+import org.springframework.test.web.servlet.result.MockMvcResultMatchers;
 import org.springframework.web.server.ResponseStatusException;
 import java.math.BigDecimal;
 import java.time.*;
@@ -33,9 +50,9 @@ import static org.mockito.Mockito.*;
 import static org.mockito.ArgumentMatchers.*;
 
 @SpringBootTest @ActiveProfiles("test")
-@org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc
+@AutoConfigureMockMvc
 class BookingPaymentTests {
-    @Autowired org.springframework.test.web.servlet.MockMvc mvc;
+    @Autowired MockMvc mvc;
     @Autowired JdbcTemplate jdbc;
     @Autowired BookingService bookings;
     @Autowired PaymentService payments;
@@ -44,11 +61,11 @@ class BookingPaymentTests {
     @Autowired UserDetailsService details;
     @Autowired JwtService jwt;
     @Autowired JwtAuthenticationFilter filter;
-    @Autowired com.jg.sistema.cinema_room.application.service.CinemaRoomService rooms;
-    @Autowired com.jg.sistema.movie.application.service.MovieService movies;
-    @Autowired com.jg.sistema.auth.application.service.RefreshTokenService refresh;
-    @Autowired com.jg.sistema.auth.application.service.OAuthAccountService oauth;
-    @Autowired com.jg.sistema.auth.application.service.EmailService emailService;
+    @Autowired CinemaRoomService rooms;
+    @Autowired MovieService movies;
+    @Autowired RefreshTokenService refresh;
+    @Autowired OAuthAccountService oauth;
+    @Autowired EmailService emailService;
     @MockitoBean PaymentGateway gateway;
     @MockitoBean Clock clock;
     UUID user,room,movie,show,seat,cinema;
@@ -152,8 +169,8 @@ class BookingPaymentTests {
     MockHttpServletRequest newRequest(String token) {var r=new MockHttpServletRequest();r.addHeader("Authorization","Bearer "+token);return r;}
 
     @Test void persistedCoordinatesAndCapacityMatchRequest() {
-        rooms.createCinemaRoom(new CinemaRoom(null,"New room",1,List.of(),new com.jg.sistema.cinema.domain.model.Cinema(cinema,null,null,null,null,null,null,null,null,null,null)),
-                List.of(new com.jg.sistema.cinema_room.domain.model.Seat(null,2,"B",4,6)));
+        rooms.createCinemaRoom(new CinemaRoom(null,"New room",1,List.of(),new Cinema(cinema,null,null,null,null,null,null,null,null,null,null)),
+                List.of(new Seat(null,2,"B",4,6)));
         var result=jdbc.queryForMap("SELECT s.pos_x,s.pos_y,r.capacity FROM seats s JOIN cinema_rooms r ON s.room_id=r.id WHERE r.name='New room'");
         assertEquals(4,((Number)result.get("pos_x")).intValue());assertEquals(6,((Number)result.get("pos_y")).intValue());assertEquals(1,((Number)result.get("capacity")).intValue());
     }
@@ -166,12 +183,12 @@ class BookingPaymentTests {
     @Test void rotatedRefreshCannotBeReused() {
         String token=refresh.createRefreshToken(user);
         var pair=refresh.refreshAccessToken(token);assertNotEquals(token,pair.refreshToken());
-        assertThrows(com.jg.sistema.auth.domain.exception.RefreshTokenNotFoundException.class,()->refresh.refreshAccessToken(token));
+        assertThrows(RefreshTokenNotFoundException.class,()->refresh.refreshAccessToken(token));
     }
     @Test void expiredRefreshRevocationCommitsEvenOnError() {
         String token=refresh.createRefreshToken(user);
         jdbc.update("UPDATE refresh_token SET expiry_date=?",java.time.OffsetDateTime.now().minusDays(1));
-        assertThrows(com.jg.sistema.auth.domain.exception.RefreshTokenExpiredException.class,()->refresh.refreshAccessToken(token));
+        assertThrows(RefreshTokenExpiredException.class,()->refresh.refreshAccessToken(token));
         assertEquals(0,jdbc.queryForObject("SELECT COUNT(*) FROM refresh_token",Integer.class));
     }
     @Test void oauthRequiresExplicitLinkAndConsumesCodeOnce() {
@@ -182,10 +199,10 @@ class BookingPaymentTests {
         assertEquals(1,jdbc.queryForObject("SELECT COUNT(*) FROM oauth_identities",Integer.class));
     }
     @Test void timeoutRetriesUseSameAttemptAndExpiry() {
-        var b=reserve();doThrow(new ResponseStatusException(org.springframework.http.HttpStatus.BAD_GATEWAY)).when(gateway).create(any(),any(),any(),any());
+        var b=reserve();doThrow(new ResponseStatusException(HttpStatus.BAD_GATEWAY)).when(gateway).create(any(),any(),any(),any());
         assertThrows(ResponseStatusException.class,()->payments.checkout(b.id()));
         assertThrows(ResponseStatusException.class,()->payments.checkout(b.id()));
-        var attempts=org.mockito.ArgumentCaptor.forClass(UUID.class);var expiries=org.mockito.ArgumentCaptor.forClass(Instant.class);
+        var attempts=ArgumentCaptor.forClass(UUID.class);var expiries=ArgumentCaptor.forClass(Instant.class);
         verify(gateway,times(2)).create(attempts.capture(),eq(b.id()),any(),expiries.capture());
         assertEquals(attempts.getAllValues().getFirst(),attempts.getAllValues().getLast());assertEquals(expiries.getAllValues().getFirst(),expiries.getAllValues().getLast());
         assertEquals(1,jdbc.queryForObject("SELECT COUNT(*) FROM seat_occupations",Integer.class));
@@ -201,8 +218,8 @@ class BookingPaymentTests {
     }
     @Test void expiredReservationWithoutCheckoutReleasesSeats() {
         var b=reserve();jdbc.update("UPDATE bookings SET expired_at=? WHERE id=?",LocalDateTime.now(clock).minusMinutes(1),b.id());
-        org.springframework.test.util.ReflectionTestUtils.setField(payments,"jobsEnabled",true);
-        try { payments.reconcilePending(); } finally { org.springframework.test.util.ReflectionTestUtils.setField(payments,"jobsEnabled",false); }
+        ReflectionTestUtils.setField(payments,"jobsEnabled",true);
+        try { payments.reconcilePending(); } finally { ReflectionTestUtils.setField(payments,"jobsEnabled",false); }
         assertEquals(BookingStatus.EXPIRED,bookings.getBookingById(b.id()).bookingStatus());assertEquals(0,jdbc.queryForObject("SELECT COUNT(*) FROM seat_occupations",Integer.class));
     }
     @Test void checkoutCannotExtendHoldPastShowtime() {
@@ -214,17 +231,17 @@ class BookingPaymentTests {
         jdbc.update("UPDATE users SET is_active=FALSE,is_verified=FALSE WHERE id=?",user);
         emailService.sendCodeToEmail("OWNER@example.test");
         assertEquals(1,jdbc.queryForObject("SELECT COUNT(*) FROM mail_outbox WHERE sent=FALSE",Integer.class));
-        for(int i=0;i<5;i++) assertThrows(com.jg.sistema.auth.domain.exception.VerifyCodeException.class,()->emailService.verifyEmail("owner@example.test","bad"));
+        for(int i=0;i<5;i++) assertThrows(VerifyCodeException.class,()->emailService.verifyEmail("owner@example.test","bad"));
         assertEquals(429,assertThrows(ResponseStatusException.class,()->emailService.verifyEmail("owner@example.test","bad")).getStatusCode().value());
         assertEquals(429,assertThrows(ResponseStatusException.class,()->emailService.resendEmailVerificationCode("owner@example.test")).getStatusCode().value());
     }
     @Test void httpCatalogUsesPaginationAndRoomRenameRejectsIgnoredFields() throws Exception {
-        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get("/api/movies").param("size","1").param("sort","title,desc"))
-                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isOk())
-                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.content[0].title").value("Film"));
+        mvc.perform(MockMvcRequestBuilders.get("/api/movies").param("size","1").param("sort","title,desc"))
+                .andExpect(MockMvcResultMatchers.status().isOk())
+                .andExpect(MockMvcResultMatchers.jsonPath("$.content[0].title").value("Film"));
         String token=jwt.generateToken("owner@example.test");
-        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put("/api/cinema-rooms/"+room)
+        mvc.perform(MockMvcRequestBuilders.put("/api/cinema-rooms/"+room)
                 .header("Authorization","Bearer "+token).contentType("application/json").content("{\"name\":\"Changed\",\"seats\":[]}"))
-                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isBadRequest());
+                .andExpect(MockMvcResultMatchers.status().isBadRequest());
     }
 }

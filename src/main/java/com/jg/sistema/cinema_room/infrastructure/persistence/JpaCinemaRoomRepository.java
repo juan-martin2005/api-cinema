@@ -6,7 +6,6 @@ import com.jg.sistema.cinema_room.infrastructure.persistence.entities.CinemaRoom
 import com.jg.sistema.cinema_room.infrastructure.persistence.mapper.CinemaRoomMapper;
 import com.jg.sistema.cinema_room.infrastructure.persistence.repositories.PostgreSqlCinemaRoomRepository;
 import lombok.RequiredArgsConstructor;
-import org.springframework.cache.annotation.Cacheable;
 import org.springframework.stereotype.Repository;
 
 import java.util.List;

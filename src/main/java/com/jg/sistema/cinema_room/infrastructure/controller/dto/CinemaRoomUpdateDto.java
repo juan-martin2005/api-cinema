@@ -1,2 +1,5 @@
 package com.jg.sistema.cinema_room.infrastructure.controller.dto;
-public record CinemaRoomUpdateDto(@jakarta.validation.constraints.NotBlank String name) {}
+
+import jakarta.validation.constraints.NotBlank;
+
+public record CinemaRoomUpdateDto(@NotBlank String name) {}

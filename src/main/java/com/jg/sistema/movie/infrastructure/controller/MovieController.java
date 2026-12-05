@@ -11,7 +11,6 @@ import com.jg.sistema.movie.infrastructure.controller.dto.MovieRequestDto;
 import com.jg.sistema.movie.infrastructure.controller.dto.MovieResponseDto;
 import com.jg.sistema.show_time.application.port.in.GetShowTimeUseCase;
 import com.jg.sistema.show_time.domain.model.ShowTime;
-import com.jg.sistema.shared.infrastructure.util.PaginationUtils;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
@@ -25,6 +24,7 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
+import java.time.Clock;
 import java.time.LocalDateTime;
 import java.util.Collections;
 import java.util.List;
@@ -36,7 +36,7 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 @RequestMapping("api/movies")
 public class MovieController implements ApiMovieDoc {
-    private final java.time.Clock clock;
+    private final Clock clock;
 
     private final GetMovieUseCase getMovieUseCase;
     private final CreateMovieUseCase createMovieUseCase;

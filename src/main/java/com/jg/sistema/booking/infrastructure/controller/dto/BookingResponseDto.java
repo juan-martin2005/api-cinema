@@ -1,6 +1,7 @@
 package com.jg.sistema.booking.infrastructure.controller.dto;
 
 import com.jg.sistema.booking.domain.model.BookingStatus;
+import com.jg.sistema.booking.domain.model.PaymentStatus;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
@@ -13,7 +14,7 @@ public record BookingResponseDto(
         UUID showTimeId,
         UUID userId,
         BookingStatus bookingStatus,
-        com.jg.sistema.booking.domain.model.PaymentStatus paymentStatus,
+        PaymentStatus paymentStatus,
         BigDecimal subTotal,
         BigDecimal tax,
         BigDecimal total,

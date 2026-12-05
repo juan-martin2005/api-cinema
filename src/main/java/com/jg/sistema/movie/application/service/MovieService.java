@@ -11,17 +11,21 @@ import com.jg.sistema.movie.domain.exception.InvalidTypeFileException;
 import com.jg.sistema.movie.domain.exception.MovieAlreadyExistsException;
 import com.jg.sistema.movie.domain.exception.MovieNotFoundException;
 import com.jg.sistema.movie.domain.model.Movie;
+import com.jg.sistema.shared.application.port.CoordinationPort;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.io.IOException;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 
 @Service
@@ -34,7 +38,7 @@ public class MovieService implements GetMovieUseCase, CreateMovieUseCase, Update
     @Transactional(readOnly = true)
     public Page<Movie> search(Pageable pageable,String title,String genre) { return movieRepository.search(pageable,title,genre); }
     private final CloudStorePort cloudStorePort;
-    private final com.jg.sistema.shared.application.port.CoordinationPort coordination;
+    private final CoordinationPort coordination;
 
     @Override
     @Transactional
@@ -75,8 +79,8 @@ public class MovieService implements GetMovieUseCase, CreateMovieUseCase, Update
     public void updateMovie(Movie movie, UUID id, MultipartFile file) {
         coordination.lockMovie(id);
         Movie m = movieRepository.findAuthoritativeById(id).orElseThrow(() -> new MovieNotFoundException("Movie not found with id: " + id));
-        if (!java.util.Objects.equals(m.duration(), movie.duration()) && coordination.hasFutureShowTimes(id))
-            throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.CONFLICT,"Cannot change duration while future showtimes exist");
+        if (!Objects.equals(m.duration(), movie.duration()) && coordination.hasFutureShowTimes(id))
+            throw new ResponseStatusException(HttpStatus.CONFLICT,"Cannot change duration while future showtimes exist");
         String posterUrl = (file == null || file.isEmpty()) ? m.posterUrl() : saveFile(file);
         Movie uMovie = new Movie(
                 id,

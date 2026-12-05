@@ -12,6 +12,7 @@ import com.jg.sistema.user.application.port.in.RegisterUserUseCase;
 import com.jg.sistema.auth.application.command.TokenPair;
 import com.jg.sistema.auth.application.port.out.TokenGeneratorPort;
 import com.jg.sistema.auth.application.port.in.RefreshTokenUseCase;
+import com.jg.sistema.user.domain.model.User;
 @Service @RequiredArgsConstructor
 public class OAuthAccountService {
     private final JdbcTemplate jdbc;
@@ -54,7 +55,7 @@ public class OAuthAccountService {
         jdbc.update("DELETE FROM oauth_codes WHERE code_hash=?",AuthRateLimiter.digest(code));
         return new TokenPair(tokens.generateToken(user.email()),refresh.createRefreshToken(id));
     }
-    private com.jg.sistema.user.domain.model.User enabled(UUID id) {
+    private User enabled(UUID id) {
         var user=users.findById(id).orElseThrow();
         if(!Boolean.TRUE.equals(user.isActive()) || !Boolean.TRUE.equals(user.isVerified())) throw new ResponseStatusException(UNAUTHORIZED,"Account disabled");
         return user;

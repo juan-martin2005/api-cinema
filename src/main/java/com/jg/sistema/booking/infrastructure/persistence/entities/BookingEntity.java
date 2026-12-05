@@ -1,6 +1,7 @@
 package com.jg.sistema.booking.infrastructure.persistence.entities;
 
 import com.jg.sistema.booking.domain.model.BookingStatus;
+import com.jg.sistema.booking.domain.model.PaymentStatus;
 import com.jg.sistema.show_time.infrastructure.persistence.entities.ShowTimeEntity;
 import com.jg.sistema.user.infrastructure.persistence.entities.UserEntity;
 import jakarta.persistence.*;
@@ -33,7 +34,7 @@ public class BookingEntity {
     private BookingStatus bookingStatus;
 
     @Enumerated(EnumType.STRING)
-    private com.jg.sistema.booking.domain.model.PaymentStatus paymentStatus;
+    private PaymentStatus paymentStatus;
 
     @Column(nullable = false)
     private BigDecimal subTotal;

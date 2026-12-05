@@ -9,15 +9,12 @@ import com.jg.sistema.show_time.infrastructure.controller.dto.ShowTimeResponseDt
 import com.jg.sistema.show_time.infrastructure.persistence.mapper.ShowTimeMapper;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
-import org.springframework.data.domain.Page;
-import org.springframework.data.domain.Pageable;
-import org.springframework.data.web.PageableDefault;
-import org.springframework.data.web.PagedModel;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
+import java.time.Clock;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.UUID;
@@ -27,7 +24,7 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 @RequestMapping("/api/show-times")
 public class ShowTimeController {
-    private final java.time.Clock clock;
+    private final Clock clock;
 
     private final GetShowTimeUseCase getShowTimeUseCase;
     private final CreateShowTimeUseCase createShowTimeUseCase;

@@ -10,12 +10,11 @@ import com.jg.sistema.booking.infrastructure.controller.dto.BookingRequestDto;
 import com.jg.sistema.booking.infrastructure.controller.dto.BookingResponseDto;
 import com.jg.sistema.booking.infrastructure.controller.dto.OccupiedSeatsResponseDto;
 import com.jg.sistema.booking.infrastructure.persistence.mapper.BookingMapper;
-import com.jg.sistema.shared.infrastructure.util.PaginationUtils;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
-import org.springframework.data.domain.Pageable;
-import org.springframework.data.web.PageableDefault;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 import org.springframework.data.web.PagedModel;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -59,7 +58,7 @@ public class BookingController implements ApiBookingDoc {
     public PagedModel<BookingResponseDto> getBookings(@RequestParam(defaultValue = "0", required = false) Integer page, @RequestParam(defaultValue = "15", required = false) Integer size) {
 
         if (page < 0 || size < 1 || size > 100) throw new IllegalArgumentException("Invalid page or size");
-        Page<BookingResponseDto> bookings = getBookingUseCase.findPage(org.springframework.data.domain.PageRequest.of(page,size,org.springframework.data.domain.Sort.by("creatAt").descending())).map(BookingMapper::toResponse);
+        Page<BookingResponseDto> bookings = getBookingUseCase.findPage(PageRequest.of(page, size, Sort.by("creatAt").descending())).map(BookingMapper::toResponse);
         return new PagedModel<>(bookings);
     }
 

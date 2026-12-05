@@ -1,15 +1,19 @@
 package com.jg.sistema.show_time.application.service;
 
+import com.jg.sistema.cinema.application.port.out.FormatRepositoryPort;
+import com.jg.sistema.cinema.domain.exception.FormatNotFoundException;
 import com.jg.sistema.cinema_room.application.port.out.CinemaRoomRepositoryPort;
 import com.jg.sistema.cinema_room.domain.exception.CinemaRoomNotFoundException;
 import com.jg.sistema.cinema_room.domain.model.CinemaRoom;
 import com.jg.sistema.movie.application.port.out.MovieRepositoryPort;
 import com.jg.sistema.movie.domain.exception.MovieNotFoundException;
 import com.jg.sistema.movie.domain.model.Movie;
+import com.jg.sistema.shared.application.port.CoordinationPort;
 import com.jg.sistema.show_time.application.port.in.CreateShowTimeUseCase;
 import com.jg.sistema.show_time.application.port.in.GetShowTimeUseCase;
 import com.jg.sistema.show_time.application.port.in.UpdateShowTimeUseCase;
 import com.jg.sistema.show_time.application.port.out.ShowTimeRepositoryPort;
+import com.jg.sistema.show_time.domain.exception.InvalidTimeException;
 import com.jg.sistema.show_time.domain.exception.ShowTimeAlreadyExistException;
 import com.jg.sistema.show_time.domain.exception.ShowTimeNotFoundException;
 import com.jg.sistema.show_time.domain.model.ShowTime;
@@ -17,7 +21,9 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Clock;
 import java.time.LocalDateTime;
+import java.util.Collections;
 import java.util.List;
 import java.util.UUID;
 
@@ -28,9 +34,9 @@ public class ShowTimeService implements GetShowTimeUseCase, CreateShowTimeUseCas
     private final ShowTimeRepositoryPort showTimeRepositoryPort;
     private final MovieRepositoryPort movieRepositoryPort;
     private final CinemaRoomRepositoryPort cinemaRoomRepositoryPort;
-    private final com.jg.sistema.cinema.application.port.out.FormatRepositoryPort formats;
-    private final com.jg.sistema.shared.application.port.CoordinationPort coordination;
-    private final java.time.Clock clock;
+    private final FormatRepositoryPort formats;
+    private final CoordinationPort coordination;
+    private final Clock clock;
 
     @Override
     @Transactional(readOnly = true)
@@ -48,7 +54,7 @@ public class ShowTimeService implements GetShowTimeUseCase, CreateShowTimeUseCas
     @Transactional(readOnly = true)
     public List<ShowTime> getShowTimesByMovieIdsAndStartTimeAfter(List<UUID> movieIds, LocalDateTime time) {
         if (movieIds == null || movieIds.isEmpty()) {
-            return java.util.Collections.emptyList();
+            return Collections.emptyList();
         }
         return showTimeRepositoryPort.findShowTimesByMovieIdsAndStartTimeAfter(movieIds, time);
     }
@@ -118,11 +124,11 @@ public class ShowTimeService implements GetShowTimeUseCase, CreateShowTimeUseCas
     }
 
     private void validateFuture(LocalDateTime start) {
-        if (start == null || !start.isAfter(LocalDateTime.now(clock))) throw new com.jg.sistema.show_time.domain.exception.InvalidTimeException("Showtime must be in the future");
+        if (start == null || !start.isAfter(LocalDateTime.now(clock))) throw new InvalidTimeException("Showtime must be in the future");
     }
     private ShowTime withFormat(ShowTime showTime, CinemaRoom room) {
-        var format = formats.findById(showTime.format().id()).orElseThrow(() -> new com.jg.sistema.cinema.domain.exception.FormatNotFoundException("Format not found"));
-        if (room.cinema().formats().stream().noneMatch(f -> f.id().equals(format.id()))) throw new com.jg.sistema.show_time.domain.exception.InvalidTimeException("Format is not available in this cinema");
+        var format = formats.findById(showTime.format().id()).orElseThrow(() -> new FormatNotFoundException("Format not found"));
+        if (room.cinema().formats().stream().noneMatch(f -> f.id().equals(format.id()))) throw new InvalidTimeException("Format is not available in this cinema");
         return new ShowTime(showTime.id(), showTime.movie(), room, showTime.startTime(), showTime.endTime(), format);
     }
 

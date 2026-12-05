@@ -18,11 +18,10 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
-import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
@@ -59,8 +58,8 @@ public class CinemaRoomService implements GetCinemaRoomUseCase, CreateCinemaRoom
                     .orElseThrow(() -> new CinemaNotFoundException("Cinema with id " + cinemaRoom.cinema().id() + " not found"));
         }
 
-        Set<String> labels = new java.util.HashSet<>();
-        Set<String> positions = new java.util.HashSet<>();
+        Set<String> labels = new HashSet<>();
+        Set<String> positions = new HashSet<>();
         for (Seat seat : seats) {
             if (!labels.add(seat.label()) || !positions.add(seat.posX() + ":" + seat.posY()))
                 throw new CinemaRoomCapacityException("Duplicate seat label or position");

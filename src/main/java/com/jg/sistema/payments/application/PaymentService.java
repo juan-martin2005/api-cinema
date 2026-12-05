@@ -3,6 +3,7 @@ package com.jg.sistema.payments.application;
 import com.jg.sistema.payments.application.port.*;
 import com.jg.sistema.booking.application.port.out.BookingRepositoryPort;
 import com.jg.sistema.booking.domain.model.Booking;
+import com.jg.sistema.booking.domain.model.BookingStatus;
 import com.jg.sistema.user.application.port.out.UserContextHolderPort;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -14,6 +15,7 @@ import org.springframework.web.server.ResponseStatusException;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.beans.factory.annotation.Value;
 import java.math.BigDecimal;
+import java.sql.Timestamp;
 import java.time.*;
 import java.util.*;
 import static org.springframework.http.HttpStatus.*;
@@ -91,7 +93,7 @@ public class PaymentService implements PaymentOperations {
         tx().executeWithoutResult(status -> authorize(lock(id)));
         recover(id,false);
         Booking result=bookings.findById(id).orElseThrow();
-        if(result.bookingStatus()!=com.jg.sistema.booking.domain.model.BookingStatus.CONFIRMED)
+        if(result.bookingStatus()!=BookingStatus.CONFIRMED)
             throw new ResponseStatusException(CONFLICT,"Stripe has not confirmed a payment for this reservation");
         return result;
     }
@@ -152,7 +154,7 @@ public class PaymentService implements PaymentOperations {
         }
     }
     private void release(UUID id) { jdbc.update("DELETE FROM seat_occupations WHERE booking_id=?",id); }
-    private static LocalDateTime date(Object value) { return value instanceof LocalDateTime t?t:((java.sql.Timestamp)value).toLocalDateTime(); }
+    private static LocalDateTime date(Object value) { return value instanceof LocalDateTime t?t:((Timestamp)value).toLocalDateTime(); }
     private void recover(UUID id,boolean expire) {
         Attempt a=attempt(id);
         if(a==null) {

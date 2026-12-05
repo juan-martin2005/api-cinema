@@ -10,17 +10,19 @@ import com.jg.sistema.user.application.port.out.UserRepositoryPort;
 import com.jg.sistema.user.domain.exception.UserNotFoundException;
 import com.jg.sistema.user.domain.model.User;
 import lombok.RequiredArgsConstructor;
-import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.security.SecureRandom;
+import java.time.Clock;
+import java.time.Duration;
 import java.time.LocalDateTime;
+import java.util.Locale;
 
 @RequiredArgsConstructor
 @Service
 public class EmailService implements SendCodeEmailUseCase, VerifyEmailUseCase, ResendEmailVerificationCodeUseCase {
-    private final java.time.Clock clock;
+    private final Clock clock;
 
     private final EmailSenderPort emailSender;
     private final UserRepositoryPort userRepository;
@@ -29,8 +31,8 @@ public class EmailService implements SendCodeEmailUseCase, VerifyEmailUseCase, R
     @Override
     @Transactional
     public void sendCodeToEmail(String email) {
-        email = email.strip().toLowerCase(java.util.Locale.ROOT);
-        limiter.check("resend:"+email,1,java.time.Duration.ofMinutes(1));
+        email = email.strip().toLowerCase(Locale.ROOT);
+        limiter.check("resend:"+email,1,Duration.ofMinutes(1));
 
         User user = userRepository.findByEmail(email).orElseThrow(() -> new UserNotFoundException("User not found"));
         emailSender.deleteEmailVerificationByEmail(user.email());
@@ -53,10 +55,10 @@ public class EmailService implements SendCodeEmailUseCase, VerifyEmailUseCase, R
     @Override
     @Transactional
     public void verifyEmail(String email, String code) {
-        email = email.strip().toLowerCase(java.util.Locale.ROOT);
+        email = email.strip().toLowerCase(Locale.ROOT);
         EmailVerification ev = emailSender.getEmailVerificationByEmail(email)
                 .orElseThrow(() -> new VerifyCodeException("No verification code found for this email."));
-        limiter.check("verify:"+email+":"+ev.id(),5,java.time.Duration.ofMinutes(5));
+        limiter.check("verify:"+email+":"+ev.id(),5,Duration.ofMinutes(5));
         if (!ev.code().equals(code)) {
             throw new VerifyCodeException("The verification code is invalid.");
         }

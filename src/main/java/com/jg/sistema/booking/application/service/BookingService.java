@@ -11,11 +11,14 @@ import com.jg.sistema.booking.domain.exception.SeatAlreadyBookedException;
 import com.jg.sistema.booking.domain.model.Booking;
 import com.jg.sistema.booking.domain.model.BookingDetail;
 import com.jg.sistema.booking.domain.model.BookingStatus;
+import com.jg.sistema.booking.domain.model.PaymentStatus;
 import com.jg.sistema.cinema.application.port.out.FormatRepositoryPort;
 import com.jg.sistema.cinema.domain.model.Format;
 import com.jg.sistema.cinema_room.application.port.out.SeatRepositoryPort;
 import com.jg.sistema.cinema_room.domain.exception.SeatNotFoundException;
 import com.jg.sistema.cinema_room.domain.model.Seat;
+import com.jg.sistema.payments.application.port.PaymentOperations;
+import com.jg.sistema.shared.application.port.CoordinationPort;
 import com.jg.sistema.show_time.application.port.out.ShowTimeRepositoryPort;
 import com.jg.sistema.show_time.domain.exception.InvalidTimeException;
 import com.jg.sistema.show_time.domain.exception.ShowTimeNotFoundException;
@@ -24,13 +27,17 @@ import com.jg.sistema.user.application.port.out.UserContextHolderPort;
 import com.jg.sistema.user.application.port.out.UserRepositoryPort;
 import com.jg.sistema.user.domain.exception.UserNotFoundException;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.time.Clock;
 import java.time.LocalDateTime;
 import java.util.*;
 import java.util.stream.Collectors;
@@ -45,10 +52,10 @@ public class BookingService implements CreateBookingUseCase, GetBookingUseCase, 
     private final UserRepositoryPort userRepositoryPort;
     private final UserContextHolderPort userContextHolderPort;
     private final FormatRepositoryPort formatRepositoryPort;
-    private final com.jg.sistema.shared.application.port.CoordinationPort coordination;
-    private final com.jg.sistema.payments.application.port.PaymentOperations payments;
-    private final java.time.Clock clock;
-    @org.springframework.beans.factory.annotation.Value("${app.tax-rate:0.18}") private BigDecimal taxRate;
+    private final CoordinationPort coordination;
+    private final PaymentOperations payments;
+    private final Clock clock;
+    @Value("${app.tax-rate:0.18}") private BigDecimal taxRate;
 
 
     @Transactional(readOnly = true)
@@ -129,7 +136,7 @@ public class BookingService implements CreateBookingUseCase, GetBookingUseCase, 
                 showTimeId,
                 userId,
                 BookingStatus.PENDING,
-                com.jg.sistema.booking.domain.model.PaymentStatus.UNPAID,
+                PaymentStatus.UNPAID,
                 subTotal,
                 tax,
                 total,
@@ -208,7 +215,7 @@ public class BookingService implements CreateBookingUseCase, GetBookingUseCase, 
 
     private void authorize(UUID owner) {
         if (!userContextHolderPort.isAdmin() && !Objects.equals(owner, userContextHolderPort.getCurrentUserId()))
-            throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.FORBIDDEN, "Reservation belongs to another user");
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Reservation belongs to another user");
     }
 
     private TicketPricing determineTicketPricing(ShowTime showTime) {

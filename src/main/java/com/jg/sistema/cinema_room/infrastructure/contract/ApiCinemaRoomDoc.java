@@ -2,6 +2,7 @@ package com.jg.sistema.cinema_room.infrastructure.contract;
 
 import com.jg.sistema.cinema_room.infrastructure.controller.dto.CinemaRoomRequestDto;
 import com.jg.sistema.cinema_room.infrastructure.controller.dto.CinemaRoomResponseDto;
+import com.jg.sistema.cinema_room.infrastructure.controller.dto.CinemaRoomUpdateDto;
 import com.jg.sistema.shared.infrastructure.controller.advice.ErrorResponse;
 import com.jg.sistema.shared.infrastructure.controller.dto.ApiResponseDTO;
 import io.swagger.v3.oas.annotations.Operation;
@@ -73,7 +74,7 @@ public interface ApiCinemaRoomDoc {
                             content = @Content(mediaType = "application/json",
                                     schema = @Schema(implementation = ErrorResponse.class)))
             })
-    ResponseEntity<?> updateCinemaRoom(UUID id, com.jg.sistema.cinema_room.infrastructure.controller.dto.CinemaRoomUpdateDto cinemaRoomRequestDto);
+    ResponseEntity<?> updateCinemaRoom(UUID id, CinemaRoomUpdateDto cinemaRoomRequestDto);
 
     @Operation(summary = "Delete cinema rooms by id", description = "Delete a cinema room from the system by their unique identifier, only accessible by admin users",
             responses = {

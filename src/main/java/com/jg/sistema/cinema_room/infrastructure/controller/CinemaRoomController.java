@@ -6,6 +6,7 @@ import com.jg.sistema.cinema_room.domain.model.Seat;
 import com.jg.sistema.cinema_room.infrastructure.contract.ApiCinemaRoomDoc;
 import com.jg.sistema.cinema_room.infrastructure.controller.dto.CinemaRoomRequestDto;
 import com.jg.sistema.cinema_room.infrastructure.controller.dto.CinemaRoomResponseDto;
+import com.jg.sistema.cinema_room.infrastructure.controller.dto.CinemaRoomUpdateDto;
 import com.jg.sistema.cinema_room.infrastructure.persistence.mapper.CinemaRoomMapper;
 import com.jg.sistema.cinema_room.infrastructure.persistence.mapper.SeatMapper;
 import com.jg.sistema.shared.infrastructure.controller.dto.ApiResponseDTO;
@@ -55,7 +56,7 @@ public class CinemaRoomController implements ApiCinemaRoomDoc {
     @Override
     @PutMapping("/{id}")
     @PreAuthorize("hasAuthority('ADMIN')")
-    public ResponseEntity<?> updateCinemaRoom(@PathVariable UUID id, @Valid @RequestBody com.jg.sistema.cinema_room.infrastructure.controller.dto.CinemaRoomUpdateDto cinemaRoomRequestDto) {
+    public ResponseEntity<?> updateCinemaRoom(@PathVariable UUID id, @Valid @RequestBody CinemaRoomUpdateDto cinemaRoomRequestDto) {
         CinemaRoom cinemaRoom = new CinemaRoom(null, cinemaRoomRequestDto.name(), null, null, null);
         updateCinemaRoomUseCase.updateCinemaRoom(id, cinemaRoom);
         return ResponseEntity.ok(new ApiResponseDTO("Cinema Room updated successfully", true));

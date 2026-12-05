@@ -9,6 +9,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Repository;
 
 import java.time.LocalDateTime;
+import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -33,7 +34,7 @@ public class JpaShowTimeRepository implements ShowTimeRepositoryPort {
     @Override
     public List<ShowTime> findShowTimesByMovieIdsAndStartTimeAfter(List<UUID> movieIds, LocalDateTime time) {
         if (movieIds == null || movieIds.isEmpty()) {
-            return java.util.Collections.emptyList();
+            return Collections.emptyList();
         }
         return repository.findByMovie_IdInAndStartTimeAfter(movieIds, time).stream().map(ShowTimeMapper::toDomain).collect(Collectors.toList());
     }

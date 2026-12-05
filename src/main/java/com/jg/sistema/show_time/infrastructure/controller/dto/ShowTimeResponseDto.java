@@ -1,5 +1,6 @@
 package com.jg.sistema.show_time.infrastructure.controller.dto;
 
+import com.jg.sistema.cinema.domain.model.Format;
 import com.jg.sistema.cinema_room.infrastructure.controller.dto.CinemaRoomResponseDto;
 
 import java.time.LocalDateTime;
@@ -10,6 +11,6 @@ public record ShowTimeResponseDto(
         CinemaRoomResponseDto rooms,
         LocalDateTime startTime,
         LocalDateTime endTime,
-        com.jg.sistema.cinema.domain.model.Format format
+        Format format
 ) {
 }

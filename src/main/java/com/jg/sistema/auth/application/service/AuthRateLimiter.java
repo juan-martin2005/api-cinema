@@ -3,11 +3,15 @@ import java.time.*;
 import java.nio.charset.StandardCharsets;
 import java.security.*;
 import java.util.HexFormat;
+import java.util.Locale;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
 import static org.springframework.http.HttpStatus.TOO_MANY_REQUESTS;
 @Service @RequiredArgsConstructor
@@ -15,8 +19,8 @@ public class AuthRateLimiter {
     private final JdbcTemplate jdbc;
     private final PlatformTransactionManager manager;
     private final Clock clock;
-    @org.springframework.beans.factory.annotation.Value("${app.jobs-enabled:true}") private boolean jobsEnabled;
-    @org.springframework.scheduling.annotation.Scheduled(fixedDelay=300000)
+    @Value("${app.jobs-enabled:true}") private boolean jobsEnabled;
+    @Scheduled(fixedDelay=300000)
     public void cleanup() {
         if(!jobsEnabled) return;
         jdbc.update("DELETE FROM auth_limits WHERE expires_at<?",LocalDateTime.now(clock).minusDays(1));
@@ -24,9 +28,9 @@ public class AuthRateLimiter {
     }
     public void check(String key, int limit, Duration window) {
         var tx = new TransactionTemplate(manager);
-        tx.setPropagationBehavior(org.springframework.transaction.TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        tx.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
         int attempts = tx.execute(status -> {
-            String bucket = digest(key.toLowerCase(java.util.Locale.ROOT).strip());
+            String bucket = digest(key.toLowerCase(Locale.ROOT).strip());
             var now = LocalDateTime.now(clock);
             jdbc.update("INSERT INTO auth_limits(bucket,attempts,expires_at) VALUES (?,0,?) ON CONFLICT DO NOTHING",bucket,now.plus(window));
             jdbc.queryForList("SELECT bucket FROM auth_limits WHERE bucket=? FOR UPDATE",bucket);

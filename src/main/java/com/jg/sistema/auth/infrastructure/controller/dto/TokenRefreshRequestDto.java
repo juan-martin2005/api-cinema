@@ -1,6 +1,8 @@
 package com.jg.sistema.auth.infrastructure.controller.dto;
 
+import jakarta.validation.constraints.NotBlank;
+
 public record TokenRefreshRequestDto(
-        @jakarta.validation.constraints.NotBlank String refreshToken
+        @NotBlank String refreshToken
 ) {
 }

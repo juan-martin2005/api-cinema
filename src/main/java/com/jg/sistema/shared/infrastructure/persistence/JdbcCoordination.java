@@ -1,4 +1,6 @@
 package com.jg.sistema.shared.infrastructure.persistence;
+import java.time.Clock;
+import java.time.LocalDateTime;
 import java.util.*;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -9,7 +11,7 @@ import com.jg.sistema.shared.application.port.CoordinationPort;
 @Repository @RequiredArgsConstructor
 public class JdbcCoordination implements CoordinationPort {
     private final JdbcTemplate jdbc;
-    private final java.time.Clock clock;
+    private final Clock clock;
     private void lock(String table, UUID id) {
         if (jdbc.queryForList("SELECT id FROM " + table + " WHERE id=? FOR UPDATE", id).isEmpty())
             throw new ResponseStatusException(NOT_FOUND, "Resource not found");
@@ -21,5 +23,5 @@ public class JdbcCoordination implements CoordinationPort {
         for(UUID seat:seats) jdbc.update("INSERT INTO seat_occupations(show_time_id,seat_id,booking_id) VALUES (?,?,?)",showTime,seat,booking);
     }
     public boolean hasBookings(UUID id) { return jdbc.queryForObject("SELECT COUNT(*) FROM bookings WHERE show_time_entity_id=? AND booking_status IN ('PENDING','CONFIRMED','USED')", Long.class,id)>0; }
-    public boolean hasFutureShowTimes(UUID id) { return jdbc.queryForObject("SELECT COUNT(*) FROM show_times WHERE movie_id=? AND end_time>?",Long.class,id,java.time.LocalDateTime.now(clock))>0; }
+    public boolean hasFutureShowTimes(UUID id) { return jdbc.queryForObject("SELECT COUNT(*) FROM show_times WHERE movie_id=? AND end_time>?",Long.class,id,LocalDateTime.now(clock))>0; }
 }

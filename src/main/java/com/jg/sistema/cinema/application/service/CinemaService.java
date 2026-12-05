@@ -8,6 +8,7 @@ import com.jg.sistema.cinema.application.port.out.CinemaRepositoryPort;
 import com.jg.sistema.cinema.application.port.out.FormatRepositoryPort;
 import com.jg.sistema.cinema.domain.exception.CinemaAlreadyExistsException;
 import com.jg.sistema.cinema.domain.exception.CinemaNotFoundException;
+import com.jg.sistema.cinema.domain.exception.FormatNotFoundException;
 import com.jg.sistema.cinema.domain.model.Cinema;
 import com.jg.sistema.cinema.domain.model.Format;
 import lombok.RequiredArgsConstructor;
@@ -109,7 +110,7 @@ public class CinemaService implements GetCinemaUseCase, CreateCinemaUseCase, Upd
             return Collections.emptySet();
         }
         Set<Format> formats = formatRepositoryPort.findByIds(formatIds);
-        if (formats.size() != formatIds.size()) throw new com.jg.sistema.cinema.domain.exception.FormatNotFoundException("One or more formats do not exist");
+        if (formats.size() != formatIds.size()) throw new FormatNotFoundException("One or more formats do not exist");
         return formats;
     }
 }

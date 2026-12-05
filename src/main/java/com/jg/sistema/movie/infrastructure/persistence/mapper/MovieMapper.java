@@ -6,7 +6,6 @@ import com.jg.sistema.movie.infrastructure.controller.dto.MovieRequestDto;
 import com.jg.sistema.movie.infrastructure.controller.dto.MovieResponseDto;
 import com.jg.sistema.movie.infrastructure.persistence.entities.MovieEntity;
 import com.jg.sistema.show_time.domain.model.ShowTime;
-import com.jg.sistema.show_time.infrastructure.controller.dto.ShowTimeResponseDto;
 import com.jg.sistema.show_time.infrastructure.persistence.mapper.ShowTimeMapper;
 
 import java.util.Collections;

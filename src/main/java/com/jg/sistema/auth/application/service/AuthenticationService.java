@@ -4,22 +4,14 @@ import com.jg.sistema.auth.application.command.TokenPair;
 import com.jg.sistema.auth.application.port.in.AuthenticationUseCase;
 import com.jg.sistema.auth.application.port.in.RefreshTokenUseCase;
 import com.jg.sistema.auth.application.port.out.EncryptionPort;
-import com.jg.sistema.auth.application.port.out.RefreshTokenPort;
 import com.jg.sistema.auth.application.port.out.TokenGeneratorPort;
 import com.jg.sistema.auth.domain.exception.InvalidCredentialException;
-import com.jg.sistema.auth.domain.model.RefreshToken;
-import com.jg.sistema.auth.infrastructure.controller.dto.AuthResponseDto;
 import com.jg.sistema.user.application.port.out.UserRepositoryPort;
-import com.jg.sistema.user.application.service.UserService;
-import com.jg.sistema.user.domain.exception.UserNotFoundException;
 import com.jg.sistema.user.domain.model.User;
 import lombok.RequiredArgsConstructor;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
-import java.time.Instant;
-import java.util.Map;
-import java.util.UUID;
+import java.time.Duration;
 
 @Service
 @RequiredArgsConstructor
@@ -34,7 +26,7 @@ public class AuthenticationService implements AuthenticationUseCase {
     @Override
     public TokenPair authenticate(String email, String password) {
 
-        limiter.check("login:"+email, 10, java.time.Duration.ofMinutes(15));
+        limiter.check("login:"+email, 10, Duration.ofMinutes(15));
         User user = userRepositoryPort.findByEmail(email).orElseThrow(() -> new InvalidCredentialException("Invalid email or password"));
 
         if (!encryptionPort.matches(password, user.password())) {

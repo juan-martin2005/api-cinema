@@ -1,11 +1,14 @@
 package com.jg.sistema.payments.infrastructure;
 
 import com.jg.sistema.payments.application.port.PaymentGateway;
+import com.stripe.exception.InvalidRequestException;
+import com.stripe.exception.StripeException;
 import com.stripe.model.checkout.Session;
 import com.stripe.model.Refund;
 import com.stripe.net.RequestOptions;
 import com.stripe.net.Webhook;
 import com.stripe.param.checkout.SessionCreateParams;
+import com.stripe.param.checkout.SessionListParams;
 import com.stripe.param.RefundCreateParams;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
@@ -46,27 +49,27 @@ public class StripeGateway implements PaymentGateway {
                 .setClientReferenceId(booking.toString())
                 .addLineItem(SessionCreateParams.LineItem.builder().setQuantity(1L).setPriceData(price).build()).build();
         try { return map(Session.create(params,options("checkout:"+attempt))); }
-        catch (com.stripe.exception.InvalidRequestException ex) {
+        catch (InvalidRequestException ex) {
             // A successful previous request may have lost its response. Recover it before abandoning inventory.
             try {
-                var list=Session.list(com.stripe.param.checkout.SessionListParams.builder()
-                        .setCreated(com.stripe.param.checkout.SessionListParams.Created.builder()
+                var list=Session.list(SessionListParams.builder()
+                        .setCreated(SessionListParams.Created.builder()
                                 .setGte(expiresAt.minusSeconds(1860).getEpochSecond()).build()).setLimit(100L).build(),options(null));
                 for(var candidate:list.autoPagingIterable())
                     if(attempt.toString().equals(candidate.getMetadata().get("attemptId"))) return map(candidate);
-            } catch(com.stripe.exception.StripeException lookupFailure) { throw unavailable(lookupFailure); }
+            } catch (StripeException lookupFailure) { throw unavailable(lookupFailure); }
             throw new CreationRejected();
         }
-        catch (com.stripe.exception.StripeException ex) { throw unavailable(ex); }
+        catch (StripeException ex) { throw unavailable(ex); }
     }
     public Checkout retrieve(String id) {
         try { return map(Session.retrieve(id,options(null))); }
-        catch (com.stripe.exception.StripeException ex) { throw unavailable(ex); }
+        catch (StripeException ex) { throw unavailable(ex); }
     }
     public Checkout expire(String id) {
         try { return map(Session.retrieve(id,options(null)).expire(options("expire:"+id))); }
-        catch (com.stripe.exception.InvalidRequestException ex) { return retrieve(id); }
-        catch (com.stripe.exception.StripeException ex) { throw unavailable(ex); }
+        catch (InvalidRequestException ex) { return retrieve(id); }
+        catch (StripeException ex) { throw unavailable(ex); }
     }
     public RefundResult refund(String idempotencyKey,String intent,String existingRefund) {
         try {
@@ -74,7 +77,7 @@ public class StripeGateway implements PaymentGateway {
                     ?Refund.create(RefundCreateParams.builder().setPaymentIntent(intent).build(),options(idempotencyKey))
                     :Refund.retrieve(existingRefund,options(null));
             return new RefundResult(refund.getId(),refund.getStatus());
-        } catch (com.stripe.exception.StripeException ex) { throw unavailable(ex); }
+        } catch (StripeException ex) { throw unavailable(ex); }
     }
     public Notification verify(String body,String signature) {
         if (!enabled || webhookSecret.isBlank()) throw new ResponseStatusException(SERVICE_UNAVAILABLE,"Stripe webhook is not configured");

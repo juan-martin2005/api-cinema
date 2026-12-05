@@ -4,9 +4,11 @@ import jakarta.servlet.http.*;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.client.authentication.OAuth2AuthenticationToken;
 import org.springframework.security.web.authentication.AuthenticationSuccessHandler;
 import org.springframework.stereotype.Component;
+import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.util.UriComponentsBuilder;
 import java.io.IOException;
 @Component @RequiredArgsConstructor
@@ -24,13 +26,13 @@ public class Oauth2SuccessHandler implements AuthenticationSuccessHandler {
         String code;
         try {
             code=accounts.issue(provider,subject,user.getAttribute("email"),user.getAttribute("given_name")!=null?user.getAttribute("given_name"):user.getAttribute("first_name"),"google".equals(provider)?user.getAttribute("family_name"):user.getAttribute("last_name"));
-        } catch(org.springframework.web.server.ResponseStatusException ex) {
+        } catch(ResponseStatusException ex) {
             if(request.getSession(false)!=null) request.getSession(false).invalidate();
-            org.springframework.security.core.context.SecurityContextHolder.clearContext();
+            SecurityContextHolder.clearContext();
             response.sendError(ex.getStatusCode().value(),"OAuth2 sign-in rejected");return;
         }
         if(request.getSession(false)!=null) request.getSession(false).invalidate();
-        org.springframework.security.core.context.SecurityContextHolder.clearContext();
+        SecurityContextHolder.clearContext();
         response.sendRedirect(UriComponentsBuilder.fromUriString(redirect).queryParam("code",code).build().encode().toUriString());
     }
 }
