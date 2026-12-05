@@ -30,6 +30,8 @@ public class EmailController implements ApiEmailDoc {
     @PostMapping("/resend-code")
     public ResponseEntity<?> resendVerificationCode(@RequestParam String email) {
         resendCodeUseCase.resendEmailVerificationCode(email);
-        return ResponseEntity.ok(new ApiResponseDTO("Verification code resent", true));
+        return ResponseEntity.accepted().body(
+                new ApiResponseDTO("If the account exists and is pending verification, a verification code has been sent.", true)
+        );
     }
 }

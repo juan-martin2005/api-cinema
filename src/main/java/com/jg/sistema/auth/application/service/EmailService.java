@@ -13,6 +13,8 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.security.SecureRandom;
 import java.time.Clock;
 import java.time.Duration;
@@ -45,11 +47,13 @@ public class EmailService implements SendCodeEmailUseCase, VerifyEmailUseCase, R
         EmailVerification ev = emailSender.getEmailVerificationByEmail(email)
                 .orElseThrow(() -> new VerifyCodeException("No verification code found for this email."));
         limiter.check("verify:"+email+":"+ev.id(),5,Duration.ofMinutes(5));
-        if (!ev.code().equals(code)) {
-            throw new VerifyCodeException("The verification code is invalid.");
-        }
-        if (LocalDateTime.now(clock).isAfter(ev.expiresAt())) {
+        if (ev.expiresAt() == null || LocalDateTime.now(clock).isAfter(ev.expiresAt())) {
             throw new VerifyCodeException("The verification code has expired.");
+        }
+        if (code == null || ev.code() == null || !MessageDigest.isEqual(
+                ev.code().getBytes(StandardCharsets.UTF_8),
+                code.getBytes(StandardCharsets.UTF_8))) {
+            throw new VerifyCodeException("The verification code is invalid.");
         }
         emailSender.verifyEmail(email);
         emailSender.deleteEmailVerificationById(ev.id());
@@ -61,14 +65,9 @@ public class EmailService implements SendCodeEmailUseCase, VerifyEmailUseCase, R
         email = email.strip().toLowerCase(Locale.ROOT);
         limiter.check("resend:" + email, 1, Duration.ofMinutes(1));
 
-        User user = userRepository.findByEmail(email)
-                .orElseThrow(() -> new UserNotFoundException("User not found"));
-
-        if (Boolean.TRUE.equals(user.isVerified())) {
-            throw new VerifyCodeException("This account is already verified.");
-        }
-
-        issueAndSendCode(user);
+        userRepository.findByEmail(email)
+                .filter(user -> !Boolean.TRUE.equals(user.isVerified()))
+                .ifPresent(this::issueAndSendCode);
     }
 
     private void issueAndSendCode(User user) {

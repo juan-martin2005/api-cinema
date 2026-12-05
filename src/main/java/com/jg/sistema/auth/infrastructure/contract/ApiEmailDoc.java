@@ -26,13 +26,16 @@ public interface ApiEmailDoc {
             })
     ResponseEntity<?> verifyEmail(String email, String code);
 
-    @Operation(summary = "Resend code", description = "Resend the email  verification code to the user's email",
+    @Operation(summary = "Resend code", description = "Accepts a verification code resend request and returns a uniform response without disclosing account status",
             parameters = {@Parameter(in = ParameterIn.QUERY, name = "email")},
             responses = {
-                    @ApiResponse(responseCode = "200", description = "The verification code has been resent to the user's email",
+                    @ApiResponse(responseCode = "202", description = "Request accepted; if the account exists and is pending verification, a code has been sent",
                             content = @Content(mediaType = "application/json",
                                     schema = @Schema(implementation = ApiResponseDTO.class))),
-                    @ApiResponse(responseCode = "400", description = "Bad request - Invalid email",
+                    @ApiResponse(responseCode = "400", description = "Bad request - Missing or invalid email parameter",
+                            content = @Content(mediaType = "application/json",
+                                    schema = @Schema(implementation = ErrorResponse.class))),
+                    @ApiResponse(responseCode = "429", description = "Too many requests - Rate limit exceeded",
                             content = @Content(mediaType = "application/json",
                                     schema = @Schema(implementation = ErrorResponse.class)))
             })

@@ -29,9 +29,13 @@ import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.UUID;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import static org.hamcrest.Matchers.not;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -114,5 +118,79 @@ class AuthHardeningTests {
                 .andExpect(jsonPath("$.accessToken").isNotEmpty())
                 .andExpect(jsonPath("$.refreshToken").isNotEmpty())
                 .andExpect(jsonPath("$.refreshToken").value(not(sessionB)));
+    }
+
+    @Test
+    void resendCodeReturnsUniformResponseWithoutEnumeratingAccounts() throws Exception {
+        UUID unverifiedId = UUID.randomUUID();
+        jdbc.update(
+                "INSERT INTO users(id,email,is_active,is_verified) VALUES (?,'unverified@example.test',FALSE,FALSE)",
+                unverifiedId
+        );
+
+        String missingBody = mvc.perform(post("/api/email/resend-code").param("email", "missing@example.test"))
+                .andExpect(status().isAccepted())
+                .andReturn().getResponse().getContentAsString();
+        String verifiedBody = mvc.perform(post("/api/email/resend-code").param("email", "owner@example.test"))
+                .andExpect(status().isAccepted())
+                .andReturn().getResponse().getContentAsString();
+        String unverifiedBody = mvc.perform(post("/api/email/resend-code").param("email", "unverified@example.test"))
+                .andExpect(status().isAccepted())
+                .andReturn().getResponse().getContentAsString();
+
+        assertEquals(missingBody, verifiedBody);
+        assertEquals(verifiedBody, unverifiedBody);
+
+        assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM mail_outbox", Integer.class));
+        assertEquals("unverified@example.test", jdbc.queryForObject("SELECT recipient FROM mail_outbox", String.class));
+
+        mvc.perform(post("/api/email/resend-code").param("email", "missing@example.test"))
+                .andExpect(status().isTooManyRequests());
+        mvc.perform(post("/api/email/resend-code").param("email", "owner@example.test"))
+                .andExpect(status().isTooManyRequests());
+    }
+
+    @Test
+    void expiredVerificationCodeReturnsSameErrorForCorrectAndWrongCode() throws Exception {
+        UUID unverifiedId = UUID.randomUUID();
+        jdbc.update(
+                "INSERT INTO users(id,email,is_active,is_verified) VALUES (?,'expired@example.test',FALSE,FALSE)",
+                unverifiedId
+        );
+
+        emailService.sendCodeToEmail("expired@example.test");
+        String mailBody = jdbc.queryForObject(
+                "SELECT body FROM mail_outbox WHERE recipient='expired@example.test'",
+                String.class
+        );
+        Matcher matcher = Pattern.compile("(\\d{6})").matcher(mailBody);
+        assertTrue(matcher.find());
+        String correctCode = matcher.group(1);
+        String wrongCode = correctCode.equals("000000") ? "999999" : "000000";
+
+        jdbc.update(
+                "UPDATE email_verifications SET expires_at=? WHERE email='expired@example.test'",
+                LocalDateTime.now(clock).minusMinutes(1)
+        );
+
+        String correctErrorBody = mvc.perform(post("/api/email/verify-email")
+                        .param("email", "expired@example.test")
+                        .param("code", correctCode))
+                .andExpect(status().isBadRequest())
+                .andReturn().getResponse().getContentAsString();
+
+        String wrongErrorBody = mvc.perform(post("/api/email/verify-email")
+                        .param("email", "expired@example.test")
+                        .param("code", wrongCode))
+                .andExpect(status().isBadRequest())
+                .andReturn().getResponse().getContentAsString();
+
+        assertEquals(correctErrorBody, wrongErrorBody);
+        assertTrue(correctErrorBody.contains("The verification code has expired."));
+        assertFalse(Boolean.TRUE.equals(jdbc.queryForObject(
+                "SELECT is_verified FROM users WHERE id=?",
+                Boolean.class,
+                unverifiedId
+        )));
     }
 }
