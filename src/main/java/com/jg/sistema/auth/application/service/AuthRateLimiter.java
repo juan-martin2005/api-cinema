@@ -29,6 +29,7 @@ public class AuthRateLimiter {
         jdbc.update("DELETE FROM refresh_token WHERE expiry_date<?", OffsetDateTime.ofInstant(Instant.now(clock), ZoneOffset.UTC));
         jdbc.update("DELETE FROM email_verifications WHERE expires_at<?", now);
         jdbc.update("DELETE FROM mail_outbox WHERE sent=TRUE AND next_attempt<?", now.minusDays(7));
+        jdbc.update("UPDATE mail_outbox SET body='' WHERE sent=FALSE AND attempts>=5 AND body<>'' AND next_attempt<?", now.minusHours(24));
     }
     public void check(String key, int limit, Duration window) {
         var tx = new TransactionTemplate(manager);

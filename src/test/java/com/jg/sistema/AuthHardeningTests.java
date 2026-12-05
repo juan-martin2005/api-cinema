@@ -18,6 +18,7 @@ import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.test.context.TestSecurityContextHolder;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.servlet.MockMvc;
 
 import java.time.Clock;
@@ -35,6 +36,7 @@ import java.util.regex.Pattern;
 import static org.hamcrest.Matchers.not;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -192,5 +194,140 @@ class AuthHardeningTests {
                 Boolean.class,
                 unverifiedId
         )));
+    }
+
+    @Test
+    void otpIsStoredAsHmacAndVerifiesWithCorrectCode() throws Exception {
+        UUID firstUserId = UUID.randomUUID();
+        jdbc.update(
+                "INSERT INTO users(id,email,is_active,is_verified) VALUES (?,'otp-hmac@example.test',FALSE,FALSE)",
+                firstUserId
+        );
+
+        emailService.sendCodeToEmail("otp-hmac@example.test");
+        String mailBody = jdbc.queryForObject(
+                "SELECT body FROM mail_outbox WHERE recipient='otp-hmac@example.test'",
+                String.class
+        );
+        Matcher matcher = Pattern.compile("(\\d{6})").matcher(mailBody);
+        assertTrue(matcher.find());
+        String code = matcher.group(1);
+
+        String storedCode = jdbc.queryForObject(
+                "SELECT code FROM email_verifications WHERE email='otp-hmac@example.test'",
+                String.class
+        );
+        assertNotEquals(code, storedCode);
+        assertFalse(storedCode.contains(code));
+        assertTrue(storedCode.matches("^[0-9a-f]{64}$"));
+
+        String wrongCode = code.equals("000000") ? "999999" : "000000";
+        mvc.perform(post("/api/email/verify-email")
+                        .param("email", "otp-hmac@example.test")
+                        .param("code", wrongCode))
+                .andExpect(status().isBadRequest());
+
+        mvc.perform(post("/api/email/verify-email")
+                        .param("email", "otp-hmac@example.test")
+                        .param("code", code))
+                .andExpect(status().isOk());
+
+        assertTrue(Boolean.TRUE.equals(jdbc.queryForObject(
+                "SELECT is_verified FROM users WHERE id=?",
+                Boolean.class,
+                firstUserId
+        )));
+        assertEquals(0, jdbc.queryForObject(
+                "SELECT COUNT(*) FROM email_verifications WHERE email='otp-hmac@example.test'",
+                Integer.class
+        ));
+
+        UUID secondUserId = UUID.randomUUID();
+        jdbc.update(
+                "INSERT INTO users(id,email,is_active,is_verified) VALUES (?,'otp-secret@example.test',FALSE,FALSE)",
+                secondUserId
+        );
+        emailService.sendCodeToEmail("otp-secret@example.test");
+        String fallbackMail = jdbc.queryForObject(
+                "SELECT body FROM mail_outbox WHERE recipient='otp-secret@example.test'",
+                String.class
+        );
+        Matcher fallbackMatcher = Pattern.compile("(\\d{6})").matcher(fallbackMail);
+        assertTrue(fallbackMatcher.find());
+        String fallbackCode = fallbackMatcher.group(1);
+        String fallbackHash = jdbc.queryForObject(
+                "SELECT code FROM email_verifications WHERE email='otp-secret@example.test'",
+                String.class
+        );
+
+        try {
+            ReflectionTestUtils.setField(emailService, "otpSecret", "custom-otp-secret-for-test");
+            mvc.perform(post("/api/email/verify-email")
+                            .param("email", "otp-secret@example.test")
+                            .param("code", fallbackCode))
+                    .andExpect(status().isBadRequest());
+
+            jdbc.update("DELETE FROM mail_outbox WHERE recipient='otp-secret@example.test'");
+            when(clock.instant()).thenReturn(Instant.parse("2026-11-01T17:02:00Z"));
+            emailService.sendCodeToEmail("otp-secret@example.test");
+            String customMail = jdbc.queryForObject(
+                    "SELECT body FROM mail_outbox WHERE recipient='otp-secret@example.test'",
+                    String.class
+            );
+            Matcher customMatcher = Pattern.compile("(\\d{6})").matcher(customMail);
+            assertTrue(customMatcher.find());
+            String customCode = customMatcher.group(1);
+            String customHash = jdbc.queryForObject(
+                    "SELECT code FROM email_verifications WHERE email='otp-secret@example.test'",
+                    String.class
+            );
+            assertTrue(customHash.matches("^[0-9a-f]{64}$"));
+            assertNotEquals(fallbackHash, customHash);
+
+            mvc.perform(post("/api/email/verify-email")
+                            .param("email", "otp-secret@example.test")
+                            .param("code", customCode))
+                    .andExpect(status().isOk());
+        } finally {
+            ReflectionTestUtils.setField(emailService, "otpSecret", "");
+        }
+    }
+
+    @Test
+    void exhaustedOutboxBodyOlderThan24HoursIsClearedByCleanup() {
+        UUID oldExhausted = UUID.randomUUID();
+        UUID recentExhausted = UUID.randomUUID();
+        UUID oldRetrying = UUID.randomUUID();
+        LocalDateTime now = LocalDateTime.now(clock);
+
+        jdbc.update(
+                "INSERT INTO mail_outbox(id,recipient,subject,body,attempts,next_attempt,sent) VALUES (?,?,?,?,?,?,FALSE)",
+                oldExhausted, "a@example.test", "VERIFICATION CODE", "Your verification code is: 111111", 5, now.minusHours(25)
+        );
+        jdbc.update(
+                "INSERT INTO mail_outbox(id,recipient,subject,body,attempts,next_attempt,sent) VALUES (?,?,?,?,?,?,FALSE)",
+                recentExhausted, "b@example.test", "VERIFICATION CODE", "Your verification code is: 222222", 5, now.minusHours(12)
+        );
+        jdbc.update(
+                "INSERT INTO mail_outbox(id,recipient,subject,body,attempts,next_attempt,sent) VALUES (?,?,?,?,?,?,FALSE)",
+                oldRetrying, "c@example.test", "VERIFICATION CODE", "Your verification code is: 333333", 4, now.minusHours(25)
+        );
+
+        ReflectionTestUtils.setField(authRateLimiter, "jobsEnabled", true);
+        try {
+            authRateLimiter.cleanup();
+        } finally {
+            ReflectionTestUtils.setField(authRateLimiter, "jobsEnabled", false);
+        }
+
+        assertEquals("", jdbc.queryForObject("SELECT body FROM mail_outbox WHERE id=?", String.class, oldExhausted));
+        assertEquals(
+                "Your verification code is: 222222",
+                jdbc.queryForObject("SELECT body FROM mail_outbox WHERE id=?", String.class, recentExhausted)
+        );
+        assertEquals(
+                "Your verification code is: 333333",
+                jdbc.queryForObject("SELECT body FROM mail_outbox WHERE id=?", String.class, oldRetrying)
+        );
     }
 }

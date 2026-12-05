@@ -71,6 +71,7 @@ app:
   cors-origins: ${CORS_ORIGINS:http://localhost:3000}
   tax-rate: ${TAX_RATE:0.18}
   jobs-enabled: ${JOBS_ENABLED:true}
+  otp-secret: ${OTP_SECRET:}
 stripe:
   allow-live: ${STRIPE_ALLOW_LIVE:false}
   enabled: ${STRIPE_ENABLED:false}
