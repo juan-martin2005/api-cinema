@@ -4,6 +4,7 @@ import com.jg.sistema.booking.application.port.in.CancelBookingUseCase;
 import com.jg.sistema.booking.application.port.in.ConfirmBookingUseCase;
 import com.jg.sistema.booking.application.port.in.CreateBookingUseCase;
 import com.jg.sistema.booking.application.port.in.GetBookingUseCase;
+import com.jg.sistema.booking.application.port.in.UseBookingUseCase;
 import com.jg.sistema.booking.domain.model.Booking;
 import com.jg.sistema.booking.infrastructure.contract.ApiBookingDoc;
 import com.jg.sistema.booking.infrastructure.controller.dto.BookingRequestDto;
@@ -34,6 +35,7 @@ public class BookingController implements ApiBookingDoc {
     private final GetBookingUseCase getBookingUseCase;
     private final CancelBookingUseCase cancelBookingUseCase;
     private final ConfirmBookingUseCase confirmBookingUseCase;
+    private final UseBookingUseCase useBookingUseCase;
 
     @Override
     @PostMapping
@@ -107,6 +109,14 @@ public class BookingController implements ApiBookingDoc {
     @PreAuthorize("hasAuthority('ADMIN')")
     public BookingResponseDto confirmBooking(@PathVariable UUID id) {
         Booking booking = confirmBookingUseCase.confirmBooking(id);
+        return BookingMapper.toResponse(booking);
+    }
+
+    @Override
+    @PutMapping("/{id}/use")
+    @PreAuthorize("hasAuthority('ADMIN')")
+    public BookingResponseDto markBookingAsUsed(@PathVariable UUID id) {
+        Booking booking = useBookingUseCase.markAsUsed(id);
         return BookingMapper.toResponse(booking);
     }
 }

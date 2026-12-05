@@ -4,6 +4,7 @@ import com.jg.sistema.booking.application.port.in.CancelBookingUseCase;
 import com.jg.sistema.booking.application.port.in.ConfirmBookingUseCase;
 import com.jg.sistema.booking.application.port.in.CreateBookingUseCase;
 import com.jg.sistema.booking.application.port.in.GetBookingUseCase;
+import com.jg.sistema.booking.application.port.in.UseBookingUseCase;
 import com.jg.sistema.booking.application.port.out.BookingRepositoryPort;
 import com.jg.sistema.booking.domain.exception.BookingNotFoundException;
 import com.jg.sistema.booking.domain.exception.InvalidBookingException;
@@ -44,7 +45,7 @@ import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
-public class BookingService implements CreateBookingUseCase, GetBookingUseCase, CancelBookingUseCase, ConfirmBookingUseCase {
+public class BookingService implements CreateBookingUseCase, GetBookingUseCase, CancelBookingUseCase, ConfirmBookingUseCase, UseBookingUseCase {
 
     private final BookingRepositoryPort bookingRepositoryPort;
     private final ShowTimeRepositoryPort showTimeRepositoryPort;
@@ -202,6 +203,31 @@ public class BookingService implements CreateBookingUseCase, GetBookingUseCase, 
 
     @Override
     public Booking confirmBooking(UUID id) { return payments.reconcile(id); }
+
+    @Override
+    @Transactional
+    public Booking markAsUsed(UUID id) {
+        Booking booking = bookingRepositoryPort.findById(id)
+                .orElseThrow(() -> new BookingNotFoundException("Booking with id " + id + " not found"));
+        if (booking.bookingStatus() != BookingStatus.CONFIRMED || booking.paymentStatus() != PaymentStatus.PAID) {
+            throw new InvalidBookingException("Only confirmed and paid bookings can be marked as used");
+        }
+        Booking usedBooking = new Booking(
+                booking.id(),
+                booking.code(),
+                booking.showTimeId(),
+                booking.userId(),
+                BookingStatus.USED,
+                booking.paymentStatus(),
+                booking.subTotal(),
+                booking.tax(),
+                booking.total(),
+                booking.creatAt(),
+                booking.expiredAt(),
+                booking.details()
+        );
+        return bookingRepositoryPort.save(usedBooking);
+    }
 
     private void authorize(UUID owner) {
         if (!userContextHolderPort.isAdmin() && !Objects.equals(owner, userContextHolderPort.getCurrentUserId()))

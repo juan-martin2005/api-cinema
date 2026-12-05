@@ -300,4 +300,20 @@ class BookingPaymentTests {
         assertEquals(BookingStatus.PENDING,bookings.createBooking(show,List.of(s2)).bookingStatus());
         assertThrows(InvalidBookingException.class,()->bookings.createBooking(show,List.of(s3)));
     }
+
+    @Test void markConfirmedBookingAsUsedAndRejectPending() throws Exception {
+        String token=jwt.generateToken("owner@example.test");
+        var b=reserve();
+        mvc.perform(MockMvcRequestBuilders.put("/api/bookings/"+b.id()+"/use")
+                .header("Authorization","Bearer "+token))
+                .andExpect(MockMvcResultMatchers.status().isBadRequest());
+        signIn();
+        payments.checkout(b.id());session.set(paid());payments.reconcile(b.id());
+        mvc.perform(MockMvcRequestBuilders.put("/api/bookings/"+b.id()+"/use")
+                .header("Authorization","Bearer "+token))
+                .andExpect(MockMvcResultMatchers.status().isOk())
+                .andExpect(MockMvcResultMatchers.jsonPath("$.bookingStatus").value("USED"));
+        signIn();
+        assertEquals(BookingStatus.USED,bookings.getBookingById(b.id()).bookingStatus());
+    }
 }

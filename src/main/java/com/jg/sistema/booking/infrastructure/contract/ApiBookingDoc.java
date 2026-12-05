@@ -115,4 +115,18 @@ public interface ApiBookingDoc {
                                     schema = @Schema(implementation = ErrorResponse.class)))
             })
     BookingResponseDto confirmBooking(UUID id);
+
+    @Operation(summary = "Mark booking as used", description = "Mark a confirmed and paid booking as USED at venue check-in",
+            responses = {
+                    @ApiResponse(responseCode = "200", description = "Booking marked as used successfully",
+                            content = @Content(mediaType = "application/json",
+                                    schema = @Schema(implementation = BookingResponseDto.class))),
+                    @ApiResponse(responseCode = "400", description = "Booking is not confirmed and paid",
+                            content = @Content(mediaType = "application/json",
+                                    schema = @Schema(implementation = ErrorResponse.class))),
+                    @ApiResponse(responseCode = "404", description = "Booking not found",
+                            content = @Content(mediaType = "application/json",
+                                    schema = @Schema(implementation = ErrorResponse.class)))
+            })
+    BookingResponseDto markBookingAsUsed(UUID id);
 }
