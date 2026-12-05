@@ -2,6 +2,7 @@ package com.jg.sistema.cinema.infrastructure.persistence.entities;
 
 import jakarta.persistence.*;
 import lombok.*;
+import org.hibernate.annotations.BatchSize;
 
 import java.util.Set;
 import java.util.UUID;
@@ -37,6 +38,7 @@ public class CinemaEntity {
     private Double longitude;
 
     @ManyToMany(fetch = FetchType.LAZY)
+    @BatchSize(size = 50)
     @JoinTable(
             name = "cinema_formats",
             joinColumns = @JoinColumn(name = "cinema_id"),

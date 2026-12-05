@@ -6,6 +6,7 @@ import com.jg.sistema.show_time.infrastructure.persistence.entities.ShowTimeEnti
 import com.jg.sistema.user.infrastructure.persistence.entities.UserEntity;
 import jakarta.persistence.*;
 import lombok.*;
+import org.hibernate.annotations.BatchSize;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
@@ -57,6 +58,7 @@ public class BookingEntity {
     private UserEntity user;
 
     @OneToMany(mappedBy = "booking", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.LAZY)
+    @BatchSize(size = 50)
     @Builder.Default
     private List<BookingDetailEntity> details = new ArrayList<>();
 

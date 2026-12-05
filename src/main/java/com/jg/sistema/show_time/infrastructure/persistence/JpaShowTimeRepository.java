@@ -7,6 +7,7 @@ import com.jg.sistema.show_time.infrastructure.persistence.mapper.ShowTimeMapper
 import com.jg.sistema.show_time.infrastructure.persistence.repositories.PostgreSqlShowTimeRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 import java.util.Collections;
@@ -15,6 +16,7 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
+@Transactional(readOnly = true)
 @Repository
 @RequiredArgsConstructor
 public class JpaShowTimeRepository implements ShowTimeRepositoryPort {
@@ -45,12 +47,14 @@ public class JpaShowTimeRepository implements ShowTimeRepositoryPort {
     }
 
     @Override
+    @Transactional
     public void saveShowTime(ShowTime showTime) {
         ShowTimeEntity saveShowTime = ShowTimeMapper.toEntity(showTime);
         repository.save(saveShowTime);
     }
 
     @Override
+    @Transactional
     public void deleteById(UUID id) {
         repository.deleteById(id);
     }

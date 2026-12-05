@@ -7,12 +7,14 @@ import com.jg.sistema.cinema_room.infrastructure.persistence.mapper.CinemaRoomMa
 import com.jg.sistema.cinema_room.infrastructure.persistence.repositories.PostgreSqlCinemaRoomRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
+@Transactional(readOnly = true)
 @Repository
 @RequiredArgsConstructor
 public class JpaCinemaRoomRepository implements CinemaRoomRepositoryPort {
@@ -44,6 +46,7 @@ public class JpaCinemaRoomRepository implements CinemaRoomRepositoryPort {
     }
 
     @Override
+    @Transactional
     public CinemaRoom save(CinemaRoom cinemaRoom) {
         CinemaRoomEntity cinemaRoomEntity = CinemaRoomMapper.toEntity(cinemaRoom);
         CinemaRoomEntity room = cinemaRoomRepository.save(cinemaRoomEntity);
@@ -51,6 +54,7 @@ public class JpaCinemaRoomRepository implements CinemaRoomRepositoryPort {
     }
 
     @Override
+    @Transactional
     public void deleteById(UUID id) {
         cinemaRoomRepository.deleteById(id);
     }
