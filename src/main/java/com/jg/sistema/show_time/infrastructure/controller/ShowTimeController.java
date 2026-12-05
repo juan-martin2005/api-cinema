@@ -2,6 +2,7 @@ package com.jg.sistema.show_time.infrastructure.controller;
 
 import com.jg.sistema.shared.infrastructure.controller.dto.ApiResponseDTO;
 import com.jg.sistema.show_time.application.port.in.CreateShowTimeUseCase;
+import com.jg.sistema.show_time.application.port.in.DeleteShowTimeUseCase;
 import com.jg.sistema.show_time.application.port.in.GetShowTimeUseCase;
 import com.jg.sistema.show_time.application.port.in.UpdateShowTimeUseCase;
 import com.jg.sistema.show_time.infrastructure.controller.dto.ShowTimeRequestDto;
@@ -29,6 +30,7 @@ public class ShowTimeController {
     private final GetShowTimeUseCase getShowTimeUseCase;
     private final CreateShowTimeUseCase createShowTimeUseCase;
     private final UpdateShowTimeUseCase updateShowTimeUseCase;
+    private final DeleteShowTimeUseCase deleteShowTimeUseCase;
 
     @GetMapping
     public List<ShowTimeResponseDto> getAllShowTimes() {
@@ -57,5 +59,12 @@ public class ShowTimeController {
     public ResponseEntity<?> updateShowTime(@PathVariable UUID id, @Valid @RequestBody ShowTimeRequestDto req) {
         updateShowTimeUseCase.updateShowTime(id, ShowTimeMapper.toDomain(req));
         return ResponseEntity.ok(new ApiResponseDTO("Show time updated successfully", true));
+    }
+
+    @DeleteMapping("/{id}")
+    @PreAuthorize("hasAuthority('ADMIN')")
+    public ResponseEntity<?> deleteShowTime(@PathVariable UUID id) {
+        deleteShowTimeUseCase.deleteShowTime(id);
+        return ResponseEntity.ok(new ApiResponseDTO("Show time deleted successfully", true));
     }
 }

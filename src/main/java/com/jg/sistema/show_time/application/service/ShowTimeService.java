@@ -10,6 +10,7 @@ import com.jg.sistema.movie.domain.exception.MovieNotFoundException;
 import com.jg.sistema.movie.domain.model.Movie;
 import com.jg.sistema.shared.application.port.CoordinationPort;
 import com.jg.sistema.show_time.application.port.in.CreateShowTimeUseCase;
+import com.jg.sistema.show_time.application.port.in.DeleteShowTimeUseCase;
 import com.jg.sistema.show_time.application.port.in.GetShowTimeUseCase;
 import com.jg.sistema.show_time.application.port.in.UpdateShowTimeUseCase;
 import com.jg.sistema.show_time.application.port.out.ShowTimeRepositoryPort;
@@ -18,8 +19,10 @@ import com.jg.sistema.show_time.domain.exception.ShowTimeAlreadyExistException;
 import com.jg.sistema.show_time.domain.exception.ShowTimeNotFoundException;
 import com.jg.sistema.show_time.domain.model.ShowTime;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.time.Clock;
 import java.time.LocalDateTime;
@@ -29,7 +32,7 @@ import java.util.UUID;
 
 @Service
 @RequiredArgsConstructor
-public class ShowTimeService implements GetShowTimeUseCase, CreateShowTimeUseCase, UpdateShowTimeUseCase {
+public class ShowTimeService implements GetShowTimeUseCase, CreateShowTimeUseCase, UpdateShowTimeUseCase, DeleteShowTimeUseCase {
 
     private final ShowTimeRepositoryPort showTimeRepositoryPort;
     private final MovieRepositoryPort movieRepositoryPort;
@@ -136,6 +139,18 @@ public class ShowTimeService implements GetShowTimeUseCase, CreateShowTimeUseCas
         ShowTime resolved = withFormat(formatSource, cinemaRoom);
         ShowTime updatedShowTime = new ShowTime(id, movie, cinemaRoom, startTime, endTime, resolved.format());
         showTimeRepositoryPort.saveShowTime(updatedShowTime);
+    }
+
+    @Override
+    @Transactional
+    public void deleteShowTime(UUID id) {
+        showTimeRepositoryPort.findShowTimeById(id)
+                .orElseThrow(() -> new ShowTimeNotFoundException("ShowTime not found with id: " + id));
+        coordination.lockShowTime(id);
+        if (coordination.hasBookings(id) || coordination.hasAnyBookings(id)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Cannot delete showtime with associated bookings");
+        }
+        showTimeRepositoryPort.deleteById(id);
     }
 
     private void validateFuture(LocalDateTime start) {

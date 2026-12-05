@@ -292,15 +292,6 @@ class BookingPaymentTests {
                 ()->users.changePassword(new ChangePasswordCommand("anypass1","NewPass123","NewPass123")));
     }
 
-    @Test void pendingBookingLimitPerUserAndShowtime() {
-        UUID s2=UUID.randomUUID();UUID s3=UUID.randomUUID();
-        jdbc.update("INSERT INTO seats(id,\"row\",number,pos_x,pos_y,room_id) VALUES (?,'A',2,1,0,?)",s2,room);
-        jdbc.update("INSERT INTO seats(id,\"row\",number,pos_x,pos_y,room_id) VALUES (?,'A',3,2,0,?)",s3,room);
-        assertEquals(BookingStatus.PENDING,bookings.createBooking(show,List.of(seat)).bookingStatus());
-        assertEquals(BookingStatus.PENDING,bookings.createBooking(show,List.of(s2)).bookingStatus());
-        assertThrows(InvalidBookingException.class,()->bookings.createBooking(show,List.of(s3)));
-    }
-
     @Test void markConfirmedBookingAsUsedAndRejectPending() throws Exception {
         String token=jwt.generateToken("owner@example.test");
         var b=reserve();
@@ -315,5 +306,37 @@ class BookingPaymentTests {
                 .andExpect(MockMvcResultMatchers.jsonPath("$.bookingStatus").value("USED"));
         signIn();
         assertEquals(BookingStatus.USED,bookings.getBookingById(b.id()).bookingStatus());
+    }
+
+    @Test void pendingBookingLimitPerUserAndShowtime() {
+        UUID s2=UUID.randomUUID();UUID s3=UUID.randomUUID();
+        jdbc.update("INSERT INTO seats(id,\"row\",number,pos_x,pos_y,room_id) VALUES (?,'A',2,1,0,?)",s2,room);
+        jdbc.update("INSERT INTO seats(id,\"row\",number,pos_x,pos_y,room_id) VALUES (?,'A',3,2,0,?)",s3,room);
+        assertEquals(BookingStatus.PENDING,bookings.createBooking(show,List.of(seat)).bookingStatus());
+        assertEquals(BookingStatus.PENDING,bookings.createBooking(show,List.of(s2)).bookingStatus());
+        assertThrows(InvalidBookingException.class,()->bookings.createBooking(show,List.of(s3)));
+    }
+
+    @Test void deleteMovieAndShowTimeRespectDependencies() throws Exception {
+        String token=jwt.generateToken("owner@example.test");
+        mvc.perform(MockMvcRequestBuilders.delete("/api/movies/"+movie)
+                .header("Authorization","Bearer "+token))
+                .andExpect(MockMvcResultMatchers.status().isConflict());
+        signIn();
+        reserve();
+        mvc.perform(MockMvcRequestBuilders.delete("/api/show-times/"+show)
+                .header("Authorization","Bearer "+token))
+                .andExpect(MockMvcResultMatchers.status().isConflict());
+        UUID freeMovie=UUID.randomUUID();
+        jdbc.update("INSERT INTO movies(id,title,duration) VALUES (?,'Free Film',90)",freeMovie);
+        UUID freeShow=UUID.randomUUID();
+        jdbc.update("INSERT INTO show_times(id,movie_id,cinema_room_id,format_id,start_time,end_time) VALUES (?,?,?,100,?,?)",
+                freeShow,freeMovie,room,LocalDateTime.now(clock).plusHours(6),LocalDateTime.now(clock).plusHours(8));
+        mvc.perform(MockMvcRequestBuilders.delete("/api/show-times/"+freeShow)
+                .header("Authorization","Bearer "+token))
+                .andExpect(MockMvcResultMatchers.status().isOk());
+        mvc.perform(MockMvcRequestBuilders.delete("/api/movies/"+freeMovie)
+                .header("Authorization","Bearer "+token))
+                .andExpect(MockMvcResultMatchers.status().isOk());
     }
 }

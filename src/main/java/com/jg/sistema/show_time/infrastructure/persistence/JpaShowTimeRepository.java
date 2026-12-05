@@ -51,6 +51,11 @@ public class JpaShowTimeRepository implements ShowTimeRepositoryPort {
     }
 
     @Override
+    public void deleteById(UUID id) {
+        repository.deleteById(id);
+    }
+
+    @Override
     public boolean existsOverlappingShowTime(UUID cinemaRoomId, LocalDateTime startTime, LocalDateTime endTime, UUID excludeId) {
         return repository.existsOverlappingShowTime(cinemaRoomId, startTime, endTime, excludeId);
     }

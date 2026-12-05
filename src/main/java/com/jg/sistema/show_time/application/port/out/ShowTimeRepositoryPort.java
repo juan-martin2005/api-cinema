@@ -13,5 +13,6 @@ public interface ShowTimeRepositoryPort {
     List<ShowTime> findShowTimesByMovieIdsAndStartTimeAfter(List<UUID> movieIds, LocalDateTime time);
     Optional<ShowTime> findShowTimeById(UUID id);
     void saveShowTime(ShowTime showTime);
+    void deleteById(UUID id);
     boolean existsOverlappingShowTime(UUID cinemaRoomId, LocalDateTime startTime, LocalDateTime endTime, UUID excludeId);
 }
