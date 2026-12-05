@@ -25,7 +25,10 @@ public interface ApiUserDoc {
                     @ApiResponse(responseCode = "200", description = "Successful",
                             content = @Content(mediaType = "application/json",
                                     array = @ArraySchema(schema = @Schema(implementation = UserResponseDTO.class)))),
-                    @ApiResponse(responseCode = "401", description = "Unauthorized - User not authenticated or does not have permission",
+                    @ApiResponse(responseCode = "401", description = "Unauthorized - User not authenticated",
+                            content = @Content(mediaType = "application/json",
+                                    schema = @Schema(implementation = ErrorResponse.class))),
+                    @ApiResponse(responseCode = "403", description = "Forbidden - Admin permission required",
                             content = @Content(mediaType = "application/json",
                                     schema = @Schema(implementation = ErrorResponse.class)))
             })
@@ -38,6 +41,9 @@ public interface ApiUserDoc {
                                     schema = @Schema(implementation = UserResponseDTO.class))),
                     @ApiResponse(responseCode = "401", description = "Unauthorized - User not authenticated",
                             content = @Content(mediaType = "application/json",
+                                    schema = @Schema(implementation = ErrorResponse.class))),
+                    @ApiResponse(responseCode = "404", description = "Not found - User not found",
+                            content = @Content(mediaType = "application/json",
                                     schema = @Schema(implementation = ErrorResponse.class)))
             })
     UserResponseDTO getCurrentUser();
@@ -47,10 +53,13 @@ public interface ApiUserDoc {
                     @ApiResponse(responseCode = "200", description = "Successful",
                             content = @Content(mediaType = "application/json",
                                     schema = @Schema(implementation = UserResponseDTO.class))),
-                    @ApiResponse(responseCode = "404", description = "Not found - User not found",
+                    @ApiResponse(responseCode = "401", description = "Unauthorized - User not authenticated",
                             content = @Content(mediaType = "application/json",
                                     schema = @Schema(implementation = ErrorResponse.class))),
-                    @ApiResponse(responseCode = "401", description = "Unauthorized - User not authenticated or does not have permission",
+                    @ApiResponse(responseCode = "403", description = "Forbidden - Admin permission required",
+                            content = @Content(mediaType = "application/json",
+                                    schema = @Schema(implementation = ErrorResponse.class))),
+                    @ApiResponse(responseCode = "404", description = "Not found - User not found",
                             content = @Content(mediaType = "application/json",
                                     schema = @Schema(implementation = ErrorResponse.class)))
             })
@@ -64,31 +73,39 @@ public interface ApiUserDoc {
                     @ApiResponse(responseCode = "400", description = "Bad request - Invalid field input",
                             content = @Content(mediaType = "application/json",
                                     schema = @Schema(implementation = ErrorResponse.class))),
-                    @ApiResponse(responseCode = "409", description = "Conflict - Email already in use",
+                    @ApiResponse(responseCode = "401", description = "Unauthorized - User not authenticated",
                             content = @Content(mediaType = "application/json",
                                     schema = @Schema(implementation = ErrorResponse.class))),
-                    @ApiResponse(responseCode = "401", description = "Unauthorized - User not authenticated or does not have permission",
+                    @ApiResponse(responseCode = "403", description = "Forbidden - Admin permission required",
+                            content = @Content(mediaType = "application/json",
+                                    schema = @Schema(implementation = ErrorResponse.class))),
+                    @ApiResponse(responseCode = "404", description = "Not found - Role not found",
+                            content = @Content(mediaType = "application/json",
+                                    schema = @Schema(implementation = ErrorResponse.class))),
+                    @ApiResponse(responseCode = "409", description = "Conflict - Email already in use",
                             content = @Content(mediaType = "application/json",
                                     schema = @Schema(implementation = ErrorResponse.class)))
             })
     ResponseEntity<?> createUser(UserAdminRequestDTO userRequest);
 
-    @Operation(summary = "Change the user status", description = "Change de user status to active or inactive, this is useful when you want to disable a user without deleting it",
+    @Operation(summary = "Change the user status", description = "Change the user status to active or inactive, this is useful when you want to disable a user without deleting it",
             responses = {
                     @ApiResponse(responseCode = "200", description = "Successful status change",
                             content = @Content(mediaType = "application/json",
                                     schema = @Schema(implementation = ApiResponseDTO.class))),
-                    @ApiResponse(responseCode = "400", description = "Bad request - User not found",
+                    @ApiResponse(responseCode = "401", description = "Unauthorized - User not authenticated",
                             content = @Content(mediaType = "application/json",
                                     schema = @Schema(implementation = ErrorResponse.class))),
-                    @ApiResponse(responseCode = "401", description = "Unauthorized - User not authenticated or does not have permission",
+                    @ApiResponse(responseCode = "403", description = "Forbidden - Admin permission required",
+                            content = @Content(mediaType = "application/json",
+                                    schema = @Schema(implementation = ErrorResponse.class))),
+                    @ApiResponse(responseCode = "404", description = "Not found - User not found",
                             content = @Content(mediaType = "application/json",
                                     schema = @Schema(implementation = ErrorResponse.class)))
-
             })
     ResponseEntity<?> toggleUserStatus(UUID id);
 
-    @Operation(summary = "Change password", description = "Change de user password, this endpoint is used by the user to change his password",
+    @Operation(summary = "Change password", description = "Change the user password, this endpoint is used by the user to change his password",
             responses = {
                     @ApiResponse(responseCode = "200", description = "Successful password change",
                             content = @Content(mediaType = "application/json",
@@ -96,10 +113,12 @@ public interface ApiUserDoc {
                     @ApiResponse(responseCode = "400", description = "Bad request - Invalid password input",
                             content = @Content(mediaType = "application/json",
                                     schema = @Schema(implementation = ErrorResponse.class))),
-                    @ApiResponse(responseCode = "401", description = "Unauthorized - User not authenticated or does not have permission",
+                    @ApiResponse(responseCode = "401", description = "Unauthorized - User not authenticated or current password is incorrect",
+                            content = @Content(mediaType = "application/json",
+                                    schema = @Schema(implementation = ErrorResponse.class))),
+                    @ApiResponse(responseCode = "404", description = "Not found - User not found",
                             content = @Content(mediaType = "application/json",
                                     schema = @Schema(implementation = ErrorResponse.class)))
-
             })
     ResponseEntity<?> changeUserPassword(ChangeUserPasswordDto changePassword);
 }

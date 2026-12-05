@@ -21,7 +21,13 @@ public interface ApiAuthDoc {
                     @ApiResponse(responseCode = "200", description = "Successful login",
                             content = @Content(mediaType = "application/json",
                                     schema = @Schema(implementation = AuthResponseDto.class))),
+                    @ApiResponse(responseCode = "400", description = "Bad request - Invalid field input",
+                            content = @Content(mediaType = "application/json",
+                                    schema = @Schema(implementation = ErrorResponse.class))),
                     @ApiResponse(responseCode = "401", description = "Unauthorized - Invalid email or password, or user inactive/not verified",
+                            content = @Content(mediaType = "application/json",
+                                    schema = @Schema(implementation = ErrorResponse.class))),
+                    @ApiResponse(responseCode = "429", description = "Too many requests - Rate limit exceeded",
                             content = @Content(mediaType = "application/json",
                                     schema = @Schema(implementation = ErrorResponse.class)))
             })
@@ -37,6 +43,9 @@ public interface ApiAuthDoc {
                                     schema = @Schema(implementation = ErrorResponse.class))),
                     @ApiResponse(responseCode = "409", description = "Conflict - Email already in use",
                             content = @Content(mediaType = "application/json",
+                                    schema = @Schema(implementation = ErrorResponse.class))),
+                    @ApiResponse(responseCode = "429", description = "Too many requests - Rate limit exceeded",
+                            content = @Content(mediaType = "application/json",
                                     schema = @Schema(implementation = ErrorResponse.class)))
             })
     ResponseEntity<?> register(UserRequestDTO userRequestDTO);
@@ -46,7 +55,10 @@ public interface ApiAuthDoc {
                     @ApiResponse(responseCode = "200", description = "Tokens successfully renewed",
                             content = @Content(mediaType = "application/json",
                                     schema = @Schema(implementation = AuthResponseDto.class))),
-                    @ApiResponse(responseCode = "400", description = "Bad request - Refresh token expired",
+                    @ApiResponse(responseCode = "400", description = "Bad request - Invalid request body",
+                            content = @Content(mediaType = "application/json",
+                                    schema = @Schema(implementation = ErrorResponse.class))),
+                    @ApiResponse(responseCode = "401", description = "Unauthorized - Refresh token expired or user inactive/not verified",
                             content = @Content(mediaType = "application/json",
                                     schema = @Schema(implementation = ErrorResponse.class))),
                     @ApiResponse(responseCode = "404", description = "Not found - Refresh token not found in database",
@@ -59,7 +71,10 @@ public interface ApiAuthDoc {
             responses = {
                     @ApiResponse(responseCode = "200", description = "Successful logout",
                             content = @Content(mediaType = "application/json",
-                                    schema = @Schema(implementation = ApiResponseDTO.class)))
+                                    schema = @Schema(implementation = ApiResponseDTO.class))),
+                    @ApiResponse(responseCode = "400", description = "Bad request - Invalid request body",
+                            content = @Content(mediaType = "application/json",
+                                    schema = @Schema(implementation = ErrorResponse.class)))
             })
     ResponseEntity<?> logout(TokenRefreshRequestDto request);
 }
