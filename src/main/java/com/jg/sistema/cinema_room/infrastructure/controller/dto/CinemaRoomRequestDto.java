@@ -16,7 +16,7 @@ public record CinemaRoomRequestDto(
         String name,
 
         @NotEmpty(message = "List of seat is required")
-        @Valid List<@Valid SeatRequestDto> seats
+        @Valid List<@NotNull @Valid SeatRequestDto> seats
 
 ) {
 }
