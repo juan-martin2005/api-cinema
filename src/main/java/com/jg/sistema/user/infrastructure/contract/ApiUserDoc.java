@@ -33,6 +33,17 @@ public interface ApiUserDoc {
             })
     List<UserResponseDTO> getAllUsers();
 
+    @Operation(summary = "Get current authenticated user", description = "Get profile details of the authenticated user",
+            responses = {
+                    @ApiResponse(responseCode = "200", description = "Successful",
+                            content = @Content(mediaType = "application/json",
+                                    schema = @Schema(implementation = UserResponseDTO.class))),
+                    @ApiResponse(responseCode = "401", description = "Unauthorized - User not authenticated",
+                            content = @Content(mediaType = "application/json",
+                                    schema = @Schema(implementation = ErrorResponse.class)))
+            })
+    UserResponseDTO getCurrentUser();
+
     @Operation(summary = "Get user by id", description = "Get user details by their unique identifier, only accessible by admin users",
             responses = {
                     @ApiResponse(responseCode = "200", description = "Successful",

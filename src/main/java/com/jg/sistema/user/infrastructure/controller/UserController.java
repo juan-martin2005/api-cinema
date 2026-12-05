@@ -42,6 +42,13 @@ public class UserController implements ApiUserDoc {
     }
 
     @Override
+    @GetMapping("/me")
+    @PreAuthorize("isAuthenticated()")
+    public UserResponseDTO getCurrentUser() {
+        return UserMapper.mapToResponseDTO(getUserUseCase.findCurrentUser());
+    }
+
+    @Override
     @GetMapping("/{id}")
     @PreAuthorize("hasAuthority('ADMIN')")
     public UserResponseDTO getUserById(@PathVariable UUID id) {

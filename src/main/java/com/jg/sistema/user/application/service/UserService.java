@@ -54,6 +54,16 @@ public class UserService implements GetUserUseCase, CreateUserUseCase, RegisterU
     }
 
     @Override
+    @Transactional(readOnly = true)
+    public User findCurrentUser() {
+        UUID id = userContextHolder.getCurrentUserId();
+        if (id == null) {
+            throw new UserNotFoundException("User is not authenticated");
+        }
+        return findById(id);
+    }
+
+    @Override
     @Transactional
     public void createUser(User user) {
         validatePassword(user.password());

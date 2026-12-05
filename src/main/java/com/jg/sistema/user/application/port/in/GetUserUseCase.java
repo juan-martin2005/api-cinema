@@ -9,4 +9,5 @@ public interface GetUserUseCase {
     List<User> findAll();
     User findById(UUID id);
     User findByEmail(String email);
+    User findCurrentUser();
 }

@@ -21,7 +21,9 @@ import com.jg.sistema.cinema_room.domain.model.CinemaRoom;
 import com.jg.sistema.cinema_room.domain.model.Seat;
 import com.jg.sistema.cinema.domain.model.Cinema;
 import com.jg.sistema.cinema.domain.model.Format;
+import com.jg.sistema.user.application.command.ChangePasswordCommand;
 import com.jg.sistema.user.application.service.UserService;
+import com.jg.sistema.user.domain.exception.PasswordArgumentException;
 import org.junit.jupiter.api.*;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -276,5 +278,16 @@ class BookingPaymentTests {
                 .andExpect(MockMvcResultMatchers.status().isOk());
         assertEquals(0,jdbc.queryForObject("SELECT COUNT(*) FROM cinema_rooms WHERE id=?",Integer.class,tempRoomId));
         assertEquals(0,jdbc.queryForObject("SELECT COUNT(*) FROM seats WHERE room_id=?",Integer.class,tempRoomId));
+    }
+
+    @Test void currentUserEndpointAndOauthPasswordChangeGuard() throws Exception {
+        String token=jwt.generateToken("owner@example.test");
+        mvc.perform(MockMvcRequestBuilders.get("/api/user/me")
+                .header("Authorization","Bearer "+token))
+                .andExpect(MockMvcResultMatchers.status().isOk())
+                .andExpect(MockMvcResultMatchers.jsonPath("$.email").value("owner@example.test"));
+        signIn();
+        assertThrows(PasswordArgumentException.class,
+                ()->users.changePassword(new ChangePasswordCommand("anypass1","NewPass123","NewPass123")));
     }
 }
