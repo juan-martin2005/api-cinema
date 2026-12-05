@@ -19,6 +19,8 @@ import com.jg.sistema.show_time.domain.exception.ShowTimeAlreadyExistException;
 import com.jg.sistema.show_time.domain.exception.ShowTimeNotFoundException;
 import com.jg.sistema.show_time.domain.model.ShowTime;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -45,6 +47,15 @@ public class ShowTimeService implements GetShowTimeUseCase, CreateShowTimeUseCas
     @Transactional(readOnly = true)
     public List<ShowTime> getAllShowTimes() {
         return showTimeRepositoryPort.findAllShowTimes();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Page<ShowTime> getShowTimesPage(Pageable pageable, boolean includePast) {
+        if (includePast) {
+            return showTimeRepositoryPort.findPage(pageable);
+        }
+        return showTimeRepositoryPort.findPageByEndTimeAfter(LocalDateTime.now(clock), pageable);
     }
 
     @Override

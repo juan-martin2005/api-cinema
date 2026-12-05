@@ -6,6 +6,8 @@ import com.jg.sistema.show_time.infrastructure.persistence.entities.ShowTimeEnti
 import com.jg.sistema.show_time.infrastructure.persistence.mapper.ShowTimeMapper;
 import com.jg.sistema.show_time.infrastructure.persistence.repositories.PostgreSqlShowTimeRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -26,6 +28,16 @@ public class JpaShowTimeRepository implements ShowTimeRepositoryPort {
     @Override
     public List<ShowTime> findAllShowTimes() {
         return repository.findAll().stream().map(ShowTimeMapper::toDomain).collect(Collectors.toList());
+    }
+
+    @Override
+    public Page<ShowTime> findPage(Pageable pageable) {
+        return repository.findAll(pageable).map(ShowTimeMapper::toDomain);
+    }
+
+    @Override
+    public Page<ShowTime> findPageByEndTimeAfter(LocalDateTime now, Pageable pageable) {
+        return repository.findByEndTimeAfter(now, pageable).map(ShowTimeMapper::toDomain);
     }
 
     @Override

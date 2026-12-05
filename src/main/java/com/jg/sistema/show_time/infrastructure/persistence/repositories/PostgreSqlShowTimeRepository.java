@@ -1,6 +1,8 @@
 package com.jg.sistema.show_time.infrastructure.persistence.repositories;
 
 import com.jg.sistema.show_time.infrastructure.persistence.entities.ShowTimeEntity;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
@@ -15,6 +17,13 @@ public interface PostgreSqlShowTimeRepository extends JpaRepository<ShowTimeEnti
     @Override
     @EntityGraph(attributePaths = {"movie", "cinemaRoom", "cinemaRoom.cinema", "cinemaRoom.cinema.formats", "format"})
     List<ShowTimeEntity> findAll();
+
+    @Override
+    @EntityGraph(attributePaths = {"movie", "cinemaRoom", "cinemaRoom.cinema", "format"})
+    Page<ShowTimeEntity> findAll(Pageable pageable);
+
+    @EntityGraph(attributePaths = {"movie", "cinemaRoom", "cinemaRoom.cinema", "format"})
+    Page<ShowTimeEntity> findByEndTimeAfter(LocalDateTime now, Pageable pageable);
 
     @Override
     @EntityGraph(attributePaths = {"movie", "cinemaRoom", "cinemaRoom.cinema", "cinemaRoom.cinema.formats", "format"})
