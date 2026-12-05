@@ -20,7 +20,7 @@ import java.util.UUID;
 @SecurityRequirement(name = "bearerAuth")
 public interface ApiCinemaRoomDoc {
 
-    @Operation(summary = "Get all cinema rooms", description = "Get all the system cinema rooms details, only accessible by admin users",
+    @Operation(summary = "Get all cinema rooms", description = "Get cinema rooms details, optionally filtered by cinemaId",
             responses = {
                     @ApiResponse(responseCode = "200", description = "Successful",
                             content = @Content(mediaType = "application/json",
@@ -29,7 +29,7 @@ public interface ApiCinemaRoomDoc {
                             content = @Content(mediaType = "application/json",
                                     schema = @Schema(implementation = ErrorResponse.class)))
             })
-    List<CinemaRoomResponseDto> getCinemaRooms();
+    List<CinemaRoomResponseDto> getCinemaRooms(UUID cinemaId);
 
     @Operation(summary = "Get cinema rooms by id", description = "Get cinema room details by id, only accessible by admin users",
             responses = {

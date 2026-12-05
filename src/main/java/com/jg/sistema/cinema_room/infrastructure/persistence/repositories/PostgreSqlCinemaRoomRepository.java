@@ -4,10 +4,13 @@ import com.jg.sistema.cinema_room.infrastructure.persistence.entities.CinemaRoom
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
 public interface PostgreSqlCinemaRoomRepository extends JpaRepository<CinemaRoomEntity, UUID> {
+    List<CinemaRoomEntity> findByCinema_Id(UUID cinemaId);
+
     Optional<CinemaRoomEntity> findByNameAndCinema_Id(String name, UUID cinemaId);
 
     @Query("SELECT CASE " +

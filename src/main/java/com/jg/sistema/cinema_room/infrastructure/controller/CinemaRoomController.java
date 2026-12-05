@@ -33,8 +33,11 @@ public class CinemaRoomController implements ApiCinemaRoomDoc {
 
     @Override
     @GetMapping
-    public List<CinemaRoomResponseDto> getCinemaRooms() {
-        return getCinemaRoomUseCase.getCinemaRooms().stream().map(CinemaRoomMapper::toResponse).collect(Collectors.toList());
+    public List<CinemaRoomResponseDto> getCinemaRooms(@RequestParam(required = false) UUID cinemaId) {
+        List<CinemaRoom> rooms = cinemaId != null
+                ? getCinemaRoomUseCase.getCinemaRoomsByCinemaId(cinemaId)
+                : getCinemaRoomUseCase.getCinemaRooms();
+        return rooms.stream().map(CinemaRoomMapper::toResponse).collect(Collectors.toList());
     }
 
     @Override

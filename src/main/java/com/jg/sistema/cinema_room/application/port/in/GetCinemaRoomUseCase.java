@@ -7,5 +7,6 @@ import java.util.UUID;
 
 public interface GetCinemaRoomUseCase {
     List<CinemaRoom> getCinemaRooms();
+    List<CinemaRoom> getCinemaRoomsByCinemaId(UUID cinemaId);
     CinemaRoom getCinemaRoomById(UUID id);
 }

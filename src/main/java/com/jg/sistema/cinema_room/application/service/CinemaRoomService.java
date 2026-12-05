@@ -43,6 +43,12 @@ public class CinemaRoomService implements GetCinemaRoomUseCase, CreateCinemaRoom
 
     @Override
     @Transactional(readOnly = true)
+    public List<CinemaRoom> getCinemaRoomsByCinemaId(UUID cinemaId) {
+        return cinemaRoomRepository.findByCinemaId(cinemaId);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public CinemaRoom getCinemaRoomById(UUID id) {
         return cinemaRoomRepository.findById(id).orElseThrow(() -> new CinemaRoomNotFoundException("Cinema Room with id " + id + " not found"));
     }

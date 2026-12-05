@@ -27,6 +27,13 @@ public class JpaCinemaRoomRepository implements CinemaRoomRepositoryPort {
     }
 
     @Override
+    public List<CinemaRoom> findByCinemaId(UUID cinemaId) {
+        return cinemaRoomRepository.findByCinema_Id(cinemaId).stream()
+                .map(CinemaRoomMapper::toDomain)
+                .collect(Collectors.toList());
+    }
+
+    @Override
     public Optional<CinemaRoom> findById(UUID id) {
         return cinemaRoomRepository.findById(id).map(CinemaRoomMapper::toDomain);
     }

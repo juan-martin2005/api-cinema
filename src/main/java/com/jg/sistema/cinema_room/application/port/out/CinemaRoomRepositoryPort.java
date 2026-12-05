@@ -8,6 +8,7 @@ import java.util.UUID;
 
 public interface CinemaRoomRepositoryPort {
     List<CinemaRoom> findAll();
+    List<CinemaRoom> findByCinemaId(UUID cinemaId);
     Optional<CinemaRoom> findById(UUID id);
     Optional<CinemaRoom> findByName(String name, UUID cinemaId);
     CinemaRoom save(CinemaRoom cinemaRoom);
