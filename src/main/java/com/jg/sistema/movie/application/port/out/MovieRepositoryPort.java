@@ -14,5 +14,6 @@ public interface MovieRepositoryPort {
     Optional<Movie> findById(UUID id);
     Optional<Movie> findAuthoritativeById(UUID id);
     void save(Movie movie);
+    void deleteById(UUID id);
 
 }

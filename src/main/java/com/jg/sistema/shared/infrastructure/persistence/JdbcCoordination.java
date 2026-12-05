@@ -27,6 +27,10 @@ public class JdbcCoordination implements CoordinationPort {
         return jdbc.queryForObject("SELECT COUNT(*) FROM show_times WHERE movie_id=? AND end_time>?",Long.class,id,LocalDateTime.now(clock))>0;
     }
 
+    public boolean hasAnyShowTimesForMovie(UUID id) {
+        return jdbc.queryForObject("SELECT COUNT(*) FROM show_times WHERE movie_id=?", Long.class, id) > 0;
+    }
+
     public boolean hasShowTimesForRoom(UUID id) {
         return jdbc.queryForObject("SELECT COUNT(*) FROM show_times WHERE cinema_room_id=?", Long.class, id) > 0;
     }

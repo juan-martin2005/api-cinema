@@ -1,6 +1,7 @@
 package com.jg.sistema.movie.application.service;
 
 import com.jg.sistema.movie.application.port.in.CreateMovieUseCase;
+import com.jg.sistema.movie.application.port.in.DeleteMovieUseCase;
 import com.jg.sistema.movie.application.port.in.GetMovieUseCase;
 import com.jg.sistema.movie.application.port.in.UpdateMovieUseCase;
 import com.jg.sistema.movie.application.port.out.CloudStorePort;
@@ -30,7 +31,7 @@ import java.util.UUID;
 
 @Service
 @RequiredArgsConstructor
-public class MovieService implements GetMovieUseCase, CreateMovieUseCase, UpdateMovieUseCase {
+public class MovieService implements GetMovieUseCase, CreateMovieUseCase, UpdateMovieUseCase, DeleteMovieUseCase {
 
     @Value("${movie.poster.directory}")
     private String DIRECTORY;
@@ -111,6 +112,18 @@ public class MovieService implements GetMovieUseCase, CreateMovieUseCase, Update
             );
             movieRepository.save(uMovie);
         });
+    }
+
+    @Override
+    @Transactional
+    public void deleteMovie(UUID id) {
+        movieRepository.findAuthoritativeById(id)
+                .orElseThrow(() -> new MovieNotFoundException("Movie not found with id: " + id));
+        coordination.lockMovie(id);
+        if (coordination.hasAnyShowTimesForMovie(id)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Cannot delete movie with scheduled showtimes");
+        }
+        movieRepository.deleteById(id);
     }
 
     private String saveFile(MultipartFile file){

@@ -48,4 +48,10 @@ public class JpaMovieRepository implements MovieRepositoryPort {
         movieRepository.save(MovieMapper.mapToEntity(movie));
     }
 
+    @Override
+    @CacheEvict(value = "movieById", key = "#id")
+    public void deleteById(UUID id) {
+        movieRepository.deleteById(id);
+    }
+
 }

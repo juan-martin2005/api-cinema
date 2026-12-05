@@ -5,6 +5,7 @@ import com.jg.sistema.movie.infrastructure.contract.ApiMovieDoc;
 import com.jg.sistema.movie.infrastructure.persistence.mapper.MovieMapper;
 import com.jg.sistema.shared.infrastructure.controller.dto.ApiResponseDTO;
 import com.jg.sistema.movie.application.port.in.CreateMovieUseCase;
+import com.jg.sistema.movie.application.port.in.DeleteMovieUseCase;
 import com.jg.sistema.movie.application.port.in.GetMovieUseCase;
 import com.jg.sistema.movie.application.port.in.UpdateMovieUseCase;
 import com.jg.sistema.movie.infrastructure.controller.dto.MovieRequestDto;
@@ -41,6 +42,7 @@ public class MovieController implements ApiMovieDoc {
     private final GetMovieUseCase getMovieUseCase;
     private final CreateMovieUseCase createMovieUseCase;
     private final UpdateMovieUseCase updateMovieUseCase;
+    private final DeleteMovieUseCase deleteMovieUseCase;
     private final GetShowTimeUseCase getShowTimeUseCase;
 
     @GetMapping()
@@ -74,7 +76,7 @@ public class MovieController implements ApiMovieDoc {
     }
 
     @PreAuthorize("hasAuthority('ADMIN')")
-    @PostMapping(value = "/create", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @PostMapping(value = {"", "/create"}, consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ResponseEntity<?> createMovie(@RequestPart("file") MultipartFile file,
                                          @Valid @RequestPart MovieRequestDto movieRequest) {
         createMovieUseCase.createMovie(MovieMapper.mapToDomain(movieRequest), file);
@@ -82,12 +84,19 @@ public class MovieController implements ApiMovieDoc {
     }
 
     @PreAuthorize("hasAuthority('ADMIN')")
-    @PutMapping(value = "/update/{id}", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @PutMapping(value = {"/{id}", "/update/{id}"}, consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ResponseEntity<?> updateMovie(@PathVariable UUID id,
                                          @RequestPart(value = "file", required = false) MultipartFile file,
                                          @Valid @RequestPart MovieRequestDto movieRequest) {
         updateMovieUseCase.updateMovie(MovieMapper.mapToDomain(movieRequest), id, file);
         return ResponseEntity.ok(new ApiResponseDTO("Movie updated successfully",true));
+    }
+
+    @PreAuthorize("hasAuthority('ADMIN')")
+    @DeleteMapping("/{id}")
+    public ResponseEntity<?> deleteMovie(@PathVariable UUID id) {
+        deleteMovieUseCase.deleteMovie(id);
+        return ResponseEntity.ok(new ApiResponseDTO("Movie deleted successfully", true));
     }
 
 }

@@ -95,4 +95,18 @@ public interface ApiMovieDoc {
             })
     ResponseEntity<?> updateMovie(UUID id, MultipartFile file, MovieRequestDto movieRequest);
 
+    @Operation(summary = "Delete movie", description = "Delete a movie by ID if it has no associated showtimes",
+            responses = {
+                    @ApiResponse(responseCode = "200", description = "Movie deleted successfully",
+                            content = @Content(mediaType = "application/json",
+                                    schema = @Schema(implementation = ApiResponseDTO.class))),
+                    @ApiResponse(responseCode = "404", description = "Movie not found",
+                            content = @Content(mediaType = "application/json",
+                                    schema = @Schema(implementation = ErrorResponse.class))),
+                    @ApiResponse(responseCode = "409", description = "Conflict - Movie has scheduled showtimes",
+                            content = @Content(mediaType = "application/json",
+                                    schema = @Schema(implementation = ErrorResponse.class)))
+            })
+    ResponseEntity<?> deleteMovie(UUID id);
+
 }

@@ -7,6 +7,7 @@ public interface CoordinationPort {
     void occupy(UUID showTime, List<UUID> seats, UUID booking);
     boolean hasBookings(UUID showTime);
     boolean hasFutureShowTimes(UUID movie);
+    boolean hasAnyShowTimesForMovie(UUID movie);
     boolean hasShowTimesForRoom(UUID room);
     int countActivePendingBookings(UUID userId, UUID showTimeId);
 }
