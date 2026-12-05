@@ -25,6 +25,10 @@ public class JdbcCoordination implements CoordinationPort {
 
     public void lockMovie(UUID id) { lock("movies", id); }
 
+    public boolean lockBooking(UUID id) {
+        return !jdbc.queryForList("SELECT id FROM bookings WHERE id=? FOR UPDATE", id).isEmpty();
+    }
+
     public void occupy(UUID showTime, List<UUID> seats, UUID booking) {
         for(UUID seat:seats) jdbc.update("INSERT INTO seat_occupations(show_time_id,seat_id,booking_id) VALUES (?,?,?)",showTime,seat,booking);
     }

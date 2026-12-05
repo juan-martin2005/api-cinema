@@ -1,6 +1,8 @@
 package com.jg.sistema.booking.application.port.out;
 
 import com.jg.sistema.booking.domain.model.Booking;
+import com.jg.sistema.booking.domain.model.BookingStatus;
+import com.jg.sistema.booking.domain.model.PaymentStatus;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 
@@ -18,4 +20,5 @@ public interface BookingRepositoryPort {
     List<Booking> findByUserId(UUID userId);
     List<String> findOccupiedSeatLabelsByShowTimeId(UUID showTimeId, LocalDateTime now);
     boolean existsByCode(String code);
+    int updateStatusIfMatches(UUID id, BookingStatus newStatus, BookingStatus expectedBookingStatus, PaymentStatus expectedPaymentStatus);
 }

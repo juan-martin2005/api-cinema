@@ -2,6 +2,8 @@ package com.jg.sistema.booking.infrastructure.persistence;
 
 import com.jg.sistema.booking.application.port.out.BookingRepositoryPort;
 import com.jg.sistema.booking.domain.model.Booking;
+import com.jg.sistema.booking.domain.model.BookingStatus;
+import com.jg.sistema.booking.domain.model.PaymentStatus;
 import com.jg.sistema.booking.infrastructure.persistence.entities.BookingEntity;
 import com.jg.sistema.booking.infrastructure.persistence.mapper.BookingMapper;
 import com.jg.sistema.booking.infrastructure.persistence.repositories.PostgreSqlBookingRepository;
@@ -69,5 +71,11 @@ public class JpaBookingRepository implements BookingRepositoryPort {
     @Override
     public boolean existsByCode(String code) {
         return postgreSqlBookingRepository.existsByCode(code);
+    }
+
+    @Override
+    @Transactional
+    public int updateStatusIfMatches(UUID id, BookingStatus newStatus, BookingStatus expectedBookingStatus, PaymentStatus expectedPaymentStatus) {
+        return postgreSqlBookingRepository.updateStatusIfMatches(id, newStatus, expectedBookingStatus, expectedPaymentStatus);
     }
 }

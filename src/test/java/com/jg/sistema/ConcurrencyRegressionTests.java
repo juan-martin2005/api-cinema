@@ -3,6 +3,7 @@ package com.jg.sistema;
 import com.jg.sistema.auth.application.port.out.EncryptionPort;
 import com.jg.sistema.auth.infrastructure.security.JwtService;
 import com.jg.sistema.booking.application.service.BookingService;
+import com.jg.sistema.booking.domain.exception.InvalidBookingException;
 import com.jg.sistema.booking.domain.model.Booking;
 import com.jg.sistema.booking.domain.model.BookingStatus;
 import com.jg.sistema.booking.domain.model.PaymentStatus;
@@ -26,6 +27,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.math.BigDecimal;
@@ -35,12 +37,21 @@ import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.nullable;
 import static org.mockito.Mockito.when;
 
 @SpringBootTest
@@ -164,5 +175,73 @@ class ConcurrencyRegressionTests {
         assertEquals(BookingStatus.CANCELLED, cancelled.bookingStatus());
         assertEquals(PaymentStatus.UNPAID, cancelled.paymentStatus());
         assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM seat_occupations WHERE booking_id=?", Integer.class, b.id()));
+    }
+
+    @Test
+    void markAsUsedOnCancelledBookingReturns400AndKeepsCancelledState() throws Exception {
+        var b = reserve();
+        payments.checkout(b.id());
+        session.set(paid());
+        payments.reconcile(b.id());
+        when(gateway.refund(anyString(), anyString(), nullable(String.class)))
+                .thenReturn(new PaymentGateway.RefundResult("re_1", "pending"));
+        payments.cancel(b.id());
+
+        String token = jwt.generateToken("owner@example.test");
+        mvc.perform(MockMvcRequestBuilders.put("/api/bookings/" + b.id() + "/use")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(MockMvcResultMatchers.status().isBadRequest());
+
+        var row = jdbc.queryForMap("SELECT booking_status, payment_status FROM bookings WHERE id=?", b.id());
+        assertEquals("CANCELLED", row.get("booking_status"));
+        assertEquals("REFUND_PENDING", row.get("payment_status"));
+    }
+
+    @Test
+    void concurrentCancellationIsNotOverwrittenByMarkAsUsed() throws Exception {
+        var b = reserve();
+        payments.checkout(b.id());
+        session.set(paid());
+        payments.reconcile(b.id());
+
+        TransactionTemplate tx = new TransactionTemplate(txManager);
+        CountDownLatch cancelLocked = new CountDownLatch(1);
+        CountDownLatch markAsUsedStarted = new CountDownLatch(1);
+
+        try (ExecutorService executor = Executors.newSingleThreadExecutor()) {
+            Future<Throwable> outcome = executor.submit((Callable<Throwable>) () -> {
+                signIn();
+                try {
+                    assertTrue(cancelLocked.await(5, TimeUnit.SECONDS));
+                    markAsUsedStarted.countDown();
+                    bookings.markAsUsed(b.id());
+                    return null;
+                } catch (Throwable t) {
+                    return t;
+                } finally {
+                    clear();
+                }
+            });
+
+            tx.executeWithoutResult(status -> {
+                jdbc.queryForList("SELECT id FROM bookings WHERE id=? FOR UPDATE", b.id());
+                jdbc.update("UPDATE bookings SET booking_status='CANCELLED', payment_status='REFUND_PENDING' WHERE id=?", b.id());
+                cancelLocked.countDown();
+                try {
+                    assertTrue(markAsUsedStarted.await(5, TimeUnit.SECONDS));
+                    Thread.sleep(250);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    throw new IllegalStateException(e);
+                }
+            });
+
+            Throwable thrown = outcome.get(15, TimeUnit.SECONDS);
+            assertInstanceOf(InvalidBookingException.class, thrown);
+        }
+
+        var row = jdbc.queryForMap("SELECT booking_status, payment_status FROM bookings WHERE id=?", b.id());
+        assertEquals("CANCELLED", row.get("booking_status"));
+        assertEquals("REFUND_PENDING", row.get("payment_status"));
     }
 }

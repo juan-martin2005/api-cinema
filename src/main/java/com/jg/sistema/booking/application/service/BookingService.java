@@ -207,26 +207,20 @@ public class BookingService implements CreateBookingUseCase, GetBookingUseCase, 
     @Override
     @Transactional
     public Booking markAsUsed(UUID id) {
-        Booking booking = bookingRepositoryPort.findById(id)
-                .orElseThrow(() -> new BookingNotFoundException("Booking with id " + id + " not found"));
-        if (booking.bookingStatus() != BookingStatus.CONFIRMED || booking.paymentStatus() != PaymentStatus.PAID) {
+        if (!coordination.lockBooking(id)) {
+            throw new BookingNotFoundException("Booking with id " + id + " not found");
+        }
+        int updated = bookingRepositoryPort.updateStatusIfMatches(
+                id,
+                BookingStatus.USED,
+                BookingStatus.CONFIRMED,
+                PaymentStatus.PAID
+        );
+        if (updated == 0) {
             throw new InvalidBookingException("Only confirmed and paid bookings can be marked as used");
         }
-        Booking usedBooking = new Booking(
-                booking.id(),
-                booking.code(),
-                booking.showTimeId(),
-                booking.userId(),
-                BookingStatus.USED,
-                booking.paymentStatus(),
-                booking.subTotal(),
-                booking.tax(),
-                booking.total(),
-                booking.creatAt(),
-                booking.expiredAt(),
-                booking.details()
-        );
-        return bookingRepositoryPort.save(usedBooking);
+        return bookingRepositoryPort.findById(id)
+                .orElseThrow(() -> new BookingNotFoundException("Booking with id " + id + " not found"));
     }
 
     private void authorize(UUID owner) {
