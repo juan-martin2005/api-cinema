@@ -23,6 +23,10 @@ import static org.springframework.http.HttpStatus.*;
 /** External calls are outside transactions; durable attempts are retried with the same idempotency key. */
 @Service @RequiredArgsConstructor @Slf4j
 public class PaymentService implements PaymentOperations {
+    private static final long BASE_BACKOFF_SECONDS = 30L;
+    private static final long MAX_BACKOFF_SECONDS = 3600L;
+    private static final int MAX_BACKOFF_EXPONENT = 7;
+
     private final JdbcTemplate jdbc;
     private final PlatformTransactionManager manager;
     private final PaymentGateway gateway;
@@ -34,6 +38,21 @@ public class PaymentService implements PaymentOperations {
     private record Attempt(UUID id,UUID booking,String session,String state,LocalDateTime expires,String refund,int generation) {}
     private TransactionTemplate tx() { return new TransactionTemplate(manager); }
     private LocalDateTime now() { return LocalDateTime.now(clock); }
+    static Duration backoffDelay(int attempts) {
+        int exp = Math.min(Math.max(attempts, 0), MAX_BACKOFF_EXPONENT);
+        return Duration.ofSeconds(Math.min(BASE_BACKOFF_SECONDS << exp, MAX_BACKOFF_SECONDS));
+    }
+    private void scheduleBackoffLocked(UUID id, Map<String, Object> booking) {
+        int nextAttempts = ((Number) booking.get("reconcile_attempts")).intValue() + 1;
+        LocalDateTime nextAt = now().plus(backoffDelay(nextAttempts));
+        jdbc.update("UPDATE bookings SET reconcile_attempts=?,next_reconcile_at=? WHERE id=?", nextAttempts, nextAt, id);
+    }
+    private void recordReconcileFailure(UUID id) {
+        tx().executeWithoutResult(status -> scheduleBackoffLocked(id, lock(id)));
+    }
+    private void resetBackoffLocked(UUID id) {
+        jdbc.update("UPDATE bookings SET reconcile_attempts=0,next_reconcile_at=NULL WHERE id=?", id);
+    }
     private Map<String,Object> lock(UUID id) {
         var rows=jdbc.queryForList("SELECT * FROM bookings WHERE id=? FOR UPDATE",id);
         if(rows.isEmpty()) throw new ResponseStatusException(NOT_FOUND,"Reservation not found");
@@ -75,8 +94,8 @@ public class PaymentService implements PaymentOperations {
             tx().executeWithoutResult(status -> {
                 var b=lock(a.booking());
                 jdbc.update("UPDATE payment_attempts SET state='REJECTED',updated_at=? WHERE id=?",now(),a.id());
-                if("PENDING".equals(b.get("booking_status"))) jdbc.update("UPDATE bookings SET booking_status='EXPIRED',payment_status='FAILED' WHERE id=?",a.booking());
-                else jdbc.update("UPDATE bookings SET payment_status='UNPAID' WHERE id=? AND payment_status='CANCEL_PENDING'",a.booking());
+                if("PENDING".equals(b.get("booking_status"))) jdbc.update("UPDATE bookings SET booking_status='EXPIRED',payment_status='FAILED',reconcile_attempts=0,next_reconcile_at=NULL WHERE id=?",a.booking());
+                else jdbc.update("UPDATE bookings SET payment_status='UNPAID',reconcile_attempts=0,next_reconcile_at=NULL WHERE id=? AND payment_status='CANCEL_PENDING'",a.booking());
                 release(a.booking());
             });
             throw new ResponseStatusException(BAD_GATEWAY,"Checkout could not be created; reservation released",ex);
@@ -85,7 +104,7 @@ public class PaymentService implements PaymentOperations {
             var b=lock(a.booking()); verify(session,a,b);
             jdbc.update("UPDATE payment_attempts SET session_id=?,checkout_url=?,state='READY',updated_at=?,last_error=NULL WHERE id=?",session.id(),session.url(),now(),a.id());
             if("PENDING".equals(b.get("booking_status")))
-                jdbc.update("UPDATE bookings SET expired_at=? WHERE id=?",LocalDateTime.ofInstant(session.expiresAt(),clock.getZone()),a.booking());
+                jdbc.update("UPDATE bookings SET expired_at=?,reconcile_attempts=0,next_reconcile_at=NULL WHERE id=?",LocalDateTime.ofInstant(session.expiresAt(),clock.getZone()),a.booking());
         });
         return session;
     }
@@ -109,8 +128,8 @@ public class PaymentService implements PaymentOperations {
                 throw new ResponseStatusException(CONFLICT,"Paid reservation without payment attempt requires manual refund");
             }
             if(!"CANCELLED".equals(b.get("booking_status")))
-                jdbc.update("UPDATE bookings SET booking_status='CANCELLED',payment_status=? WHERE id=?","PAID".equals(b.get("payment_status"))?"REFUND_PENDING":"CANCEL_PENDING",id);
-            if(existing==null && !"REFUNDED".equals(b.get("payment_status"))) { release(id); jdbc.update("UPDATE bookings SET payment_status='UNPAID' WHERE id=?",id); }
+                jdbc.update("UPDATE bookings SET booking_status='CANCELLED',payment_status=?,reconcile_attempts=0,next_reconcile_at=NULL WHERE id=?","PAID".equals(b.get("payment_status"))?"REFUND_PENDING":"CANCEL_PENDING",id);
+            if(existing==null && !"REFUNDED".equals(b.get("payment_status"))) { release(id); jdbc.update("UPDATE bookings SET payment_status='UNPAID',reconcile_attempts=0,next_reconcile_at=NULL WHERE id=?",id); }
         });
         try { recover(id,false); }
         catch (ResponseStatusException ex) { log.warn("Cancellation queued for reconciliation: {}",id); }
@@ -142,18 +161,25 @@ public class PaymentService implements PaymentOperations {
         verify(s,a,b);
         jdbc.update("UPDATE payment_attempts SET session_id=?,payment_intent_id=?,updated_at=? WHERE id=?",s.id(),s.paymentIntent(),now(),a.id());
         if(s.paid()) {
-            if("REFUNDED".equals(b.get("payment_status"))) return;
+            if("REFUNDED".equals(b.get("payment_status"))) {
+                resetBackoffLocked(a.booking());
+                return;
+            }
             if(List.of("CANCELLED","EXPIRED","REFUSED").contains(b.get("booking_status"))) {
-                jdbc.update("UPDATE bookings SET payment_status='REFUND_PENDING' WHERE id=?",a.booking());
+                if(!"REFUND_PENDING".equals(b.get("payment_status"))) {
+                    jdbc.update("UPDATE bookings SET payment_status='REFUND_PENDING',reconcile_attempts=0,next_reconcile_at=NULL WHERE id=?",a.booking());
+                }
             } else if("PENDING".equals(b.get("booking_status"))) {
                 Long count=jdbc.queryForObject("SELECT COUNT(*) FROM seat_occupations WHERE booking_id=?",Long.class,a.booking());
                 Long details=jdbc.queryForObject("SELECT COUNT(*) FROM booking_details WHERE booking_id=?",Long.class,a.booking());
                 if(count.longValue()!=details.longValue() || count==0) {
-                    jdbc.update("UPDATE bookings SET booking_status='CANCELLED',payment_status='REFUND_PENDING' WHERE id=?",a.booking());
-                } else jdbc.update("UPDATE bookings SET booking_status='CONFIRMED',payment_status='PAID' WHERE id=?",a.booking());
+                    jdbc.update("UPDATE bookings SET booking_status='CANCELLED',payment_status='REFUND_PENDING',reconcile_attempts=0,next_reconcile_at=NULL WHERE id=?",a.booking());
+                } else jdbc.update("UPDATE bookings SET booking_status='CONFIRMED',payment_status='PAID',reconcile_attempts=0,next_reconcile_at=NULL WHERE id=?",a.booking());
+            } else if(!"REFUND_PENDING".equals(b.get("payment_status")) && !"CANCEL_PENDING".equals(b.get("payment_status"))) {
+                resetBackoffLocked(a.booking());
             }
         } else if("expired".equals(s.status())) {
-            jdbc.update("UPDATE bookings SET booking_status=CASE WHEN booking_status='PENDING' THEN 'EXPIRED' ELSE booking_status END,payment_status=CASE WHEN payment_status='CANCEL_PENDING' THEN 'UNPAID' ELSE payment_status END WHERE id=?",a.booking());
+            jdbc.update("UPDATE bookings SET booking_status=CASE WHEN booking_status='PENDING' THEN 'EXPIRED' ELSE booking_status END,payment_status=CASE WHEN payment_status='CANCEL_PENDING' THEN 'UNPAID' ELSE payment_status END,reconcile_attempts=CASE WHEN payment_status='REFUND_PENDING' THEN reconcile_attempts ELSE 0 END,next_reconcile_at=CASE WHEN payment_status='REFUND_PENDING' THEN next_reconcile_at ELSE NULL END WHERE id=?",a.booking());
             release(a.booking());
         }
     }
@@ -165,7 +191,9 @@ public class PaymentService implements PaymentOperations {
             if(expire) tx().executeWithoutResult(status -> {
                 var b=lock(id);
                 if(attempt(id)==null && "PENDING".equals(b.get("booking_status")) && !date(b.get("expired_at")).isAfter(now())) {
-                    jdbc.update("UPDATE bookings SET booking_status='EXPIRED' WHERE id=?",id);release(id);
+                    jdbc.update("UPDATE bookings SET booking_status='EXPIRED',reconcile_attempts=0,next_reconcile_at=NULL WHERE id=?",id);release(id);
+                } else if(!"PENDING".equals(b.get("booking_status")) && !"CANCEL_PENDING".equals(b.get("payment_status")) && !"REFUND_PENDING".equals(b.get("payment_status"))) {
+                    resetBackoffLocked(id);
                 }
             });
             return;
@@ -182,9 +210,11 @@ public class PaymentService implements PaymentOperations {
                 lock(id);
                 jdbc.update("UPDATE payment_attempts SET refund_id=?,state=?,updated_at=? WHERE id=?",refund.id(),"succeeded".equals(refund.status())?"REFUNDED":"REFUNDING",now(),a.id());
                 if("succeeded".equals(refund.status())) {
-                    jdbc.update("UPDATE bookings SET payment_status='REFUNDED' WHERE id=?",id);release(id);
+                    jdbc.update("UPDATE bookings SET payment_status='REFUNDED',reconcile_attempts=0,next_reconcile_at=NULL WHERE id=?",id);release(id);
                 } else if("failed".equals(refund.status()) || "canceled".equals(refund.status())) {
                     jdbc.update("UPDATE payment_attempts SET refund_id=NULL,refund_generation=refund_generation+1,state='REFUND_RETRY' WHERE id=?",a.id());
+                } else {
+                    resetBackoffLocked(id);
                 }
             });
         }
@@ -192,12 +222,23 @@ public class PaymentService implements PaymentOperations {
     @Scheduled(fixedDelayString="${app.payment-reconcile-delay:30000}")
     public void reconcilePending() {
         if(!jobsEnabled) return;
-        var ids=jdbc.queryForList("SELECT b.id FROM bookings b LEFT JOIN payment_attempts p ON p.booking_id=b.id WHERE (b.booking_status='PENDING' AND b.expired_at<=?) OR b.payment_status IN ('CANCEL_PENDING','REFUND_PENDING') OR (p.state='CREATING' AND p.updated_at<=?) ORDER BY b.creat_at LIMIT 100",UUID.class,now(),now().minusSeconds(30));
+        LocalDateTime currentTime=now();
+        var ids=jdbc.queryForList(
+                "SELECT b.id FROM bookings b LEFT JOIN payment_attempts p ON p.booking_id=b.id "
+                        + "WHERE ((b.booking_status='PENDING' AND b.expired_at<=?) "
+                        + "OR b.payment_status IN ('CANCEL_PENDING','REFUND_PENDING') "
+                        + "OR (p.state='CREATING' AND p.updated_at<=?)) "
+                        + "AND (b.next_reconcile_at IS NULL OR b.next_reconcile_at<=?) "
+                        + "ORDER BY b.next_reconcile_at NULLS FIRST, b.creat_at LIMIT 100",
+                UUID.class,currentTime,currentTime.minusSeconds(30),currentTime);
         for(UUID id:ids) {
             try {
                 boolean expired=Boolean.TRUE.equals(jdbc.queryForObject("SELECT expired_at<=? FROM bookings WHERE id=?",Boolean.class,now(),id));
                 recover(id,expired);
-            } catch(Exception ex) { log.warn("Payment reconciliation will retry reservation {} ({})",id,ex.getClass().getSimpleName()); }
+            } catch(Exception ex) {
+                recordReconcileFailure(id);
+                log.warn("Payment reconciliation will retry reservation {} ({})",id,ex.getClass().getSimpleName());
+            }
         }
     }
 }
