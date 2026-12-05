@@ -213,4 +213,97 @@ class PaginationAndMediaTests {
         assertTrue(legacyGet.path("deprecated").asBoolean(false));
         assertTrue(legacyGet.path("description").asString().contains("/api/show-times/paginated"));
     }
+
+    @Test
+    void myBookingsPaginatedReturnsOnlyOwnBookingsOrderedDescWithDetails() throws Exception {
+        UUID otherUser = UUID.randomUUID();
+        jdbc.update("INSERT INTO users(id,email,is_active,is_verified) VALUES (?,'other@example.test',TRUE,TRUE)", otherUser);
+        jdbc.update("INSERT INTO user_roles(user_id,role_id) SELECT ?,id FROM roles WHERE name='USER'", otherUser);
+
+        LocalDateTime base = LocalDateTime.now(clock);
+        UUID ownerOldest = insertBooking(user, "BKG-OWN1", base.minusHours(3), "A1");
+        UUID ownerMiddle = insertBooking(user, "BKG-OWN2", base.minusHours(2), "A2");
+        UUID ownerNewest = insertBooking(user, "BKG-OWN3", base.minusHours(1), "A3");
+        UUID otherFirst = insertBooking(otherUser, "BKG-OTH1", base.minusMinutes(30), "B1");
+        UUID otherSecond = insertBooking(otherUser, "BKG-OTH2", base.minusMinutes(10), "B2");
+
+        String ownerToken = jwt.generateToken("owner@example.test");
+        String otherToken = jwt.generateToken("other@example.test");
+        clear();
+
+        // Page 0 for owner: 2 newest bookings of owner, total 3
+        mvc.perform(get("/api/bookings/my-bookings/paginated")
+                        .param("page", "0")
+                        .param("size", "2")
+                        .header("Authorization", "Bearer " + ownerToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content", hasSize(2)))
+                .andExpect(jsonPath("$.content[0].id").value(ownerNewest.toString()))
+                .andExpect(jsonPath("$.content[0].details[0].seatLabel").value("A3"))
+                .andExpect(jsonPath("$.content[1].id").value(ownerMiddle.toString()))
+                .andExpect(jsonPath("$.content[1].details[0].seatLabel").value("A2"))
+                .andExpect(jsonPath("$.page.size").value(2))
+                .andExpect(jsonPath("$.page.number").value(0))
+                .andExpect(jsonPath("$.page.totalElements").value(3))
+                .andExpect(jsonPath("$.page.totalPages").value(2));
+
+        // Page 1 for owner: oldest booking of owner
+        mvc.perform(get("/api/bookings/my-bookings/paginated")
+                        .param("page", "1")
+                        .param("size", "2")
+                        .header("Authorization", "Bearer " + ownerToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content", hasSize(1)))
+                .andExpect(jsonPath("$.content[0].id").value(ownerOldest.toString()))
+                .andExpect(jsonPath("$.content[0].details[0].seatLabel").value("A1"))
+                .andExpect(jsonPath("$.page.totalElements").value(3));
+
+        // Other user sees only their 2 bookings, ordered desc
+        mvc.perform(get("/api/bookings/my-bookings/paginated")
+                        .param("page", "0")
+                        .param("size", "10")
+                        .header("Authorization", "Bearer " + otherToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content", hasSize(2)))
+                .andExpect(jsonPath("$.content[0].id").value(otherSecond.toString()))
+                .andExpect(jsonPath("$.content[1].id").value(otherFirst.toString()))
+                .andExpect(jsonPath("$.page.totalElements").value(2));
+
+        // Legacy endpoint stays compatible
+        mvc.perform(get("/api/bookings/my-bookings")
+                        .header("Authorization", "Bearer " + ownerToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(3)));
+
+        // Validation bounds and auth
+        mvc.perform(get("/api/bookings/my-bookings/paginated")
+                        .param("page", "-1")
+                        .param("size", "10")
+                        .header("Authorization", "Bearer " + ownerToken))
+                .andExpect(status().isBadRequest());
+        mvc.perform(get("/api/bookings/my-bookings/paginated")
+                        .param("page", "0")
+                        .param("size", "101")
+                        .header("Authorization", "Bearer " + ownerToken))
+                .andExpect(status().isBadRequest());
+
+        clear();
+        mvc.perform(get("/api/bookings/my-bookings/paginated"))
+                .andExpect(status().isUnauthorized());
+    }
+
+    private UUID insertBooking(UUID ownerId, String code, LocalDateTime creatAt, String seatLabel) {
+        UUID bookingId = UUID.randomUUID();
+        UUID detailId = UUID.randomUUID();
+        jdbc.update(
+                "INSERT INTO bookings(id,code,booking_status,payment_status,sub_total,tax,total,creat_at,expired_at,show_time_entity_id,user_id) " +
+                        "VALUES (?,?,'CONFIRMED','PAID',18.00,3.24,21.24,?,?,?,?)",
+                bookingId, code, creatAt, creatAt.plusMinutes(30), show, ownerId
+        );
+        jdbc.update(
+                "INSERT INTO booking_details(id,seat_label,ticket_type,price,booking_id) VALUES (?,?,'2D',18.00,?)",
+                detailId, seatLabel, bookingId
+        );
+        return bookingId;
+    }
 }

@@ -64,6 +64,12 @@ public class JpaBookingRepository implements BookingRepositoryPort {
     }
 
     @Override
+    public Page<Booking> findPageByUserId(UUID userId, Pageable pageable) {
+        return postgreSqlBookingRepository.findByUserId(userId, pageable)
+                .map(BookingMapper::toDomain);
+    }
+
+    @Override
     public List<String> findOccupiedSeatLabelsByShowTimeId(UUID showTimeId, LocalDateTime now) {
         return postgreSqlBookingRepository.findOccupiedSeatLabels(showTimeId, now);
     }

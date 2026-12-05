@@ -74,6 +74,21 @@ public class BookingController implements ApiBookingDoc {
     }
 
     @Override
+    @GetMapping("/my-bookings/paginated")
+    @PreAuthorize("isAuthenticated()")
+    public PagedModel<BookingResponseDto> getMyBookingsPaginated(
+            @RequestParam(defaultValue = "0", required = false) Integer page,
+            @RequestParam(defaultValue = "15", required = false) Integer size) {
+        if (page == null || size == null || page < 0 || size < 1 || size > 100) {
+            throw new IllegalArgumentException("Invalid page or size");
+        }
+        Page<BookingResponseDto> bookings = getBookingUseCase
+                .getMyBookingsPage(PageRequest.of(page, size, Sort.by(Sort.Order.desc("creatAt"), Sort.Order.desc("id"))))
+                .map(BookingMapper::toResponse);
+        return new PagedModel<>(bookings);
+    }
+
+    @Override
     @GetMapping("/{id}")
     @PreAuthorize("isAuthenticated()")
     public BookingResponseDto getBookingById(@PathVariable UUID id) {

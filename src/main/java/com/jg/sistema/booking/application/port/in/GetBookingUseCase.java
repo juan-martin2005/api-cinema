@@ -13,5 +13,6 @@ public interface GetBookingUseCase {
     Booking getBookingById(UUID id);
     Booking getBookingByCode(String code);
     List<Booking> getMyBookings();
+    Page<Booking> getMyBookingsPage(Pageable pageable);
     List<String> getOccupiedSeatsByShowTime(UUID showTimeId);
 }

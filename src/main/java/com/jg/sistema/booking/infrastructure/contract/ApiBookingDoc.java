@@ -85,6 +85,19 @@ public interface ApiBookingDoc {
     List<BookingResponseDto> getMyBookings();
 
     @SecurityRequirement(name = "bearerAuth")
+    @Operation(summary = "Get paginated current user bookings", description = "Retrieve paginated bookings belonging to the authenticated user ordered by creation timestamp descending",
+            responses = {
+                    @ApiResponse(responseCode = "200", description = "Paginated user bookings retrieved successfully"),
+                    @ApiResponse(responseCode = "400", description = "Bad request - Invalid page or size",
+                            content = @Content(mediaType = "application/json",
+                                    schema = @Schema(implementation = ErrorResponse.class))),
+                    @ApiResponse(responseCode = "401", description = "Unauthorized - User not authenticated",
+                            content = @Content(mediaType = "application/json",
+                                    schema = @Schema(implementation = ErrorResponse.class)))
+            })
+    PagedModel<BookingResponseDto> getMyBookingsPaginated(Integer page, Integer size);
+
+    @SecurityRequirement(name = "bearerAuth")
     @Operation(summary = "Get booking by ID", description = "Retrieve detailed information of a booking by its UUID",
             responses = {
                     @ApiResponse(responseCode = "200", description = "Booking found",

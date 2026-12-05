@@ -18,6 +18,7 @@ public interface BookingRepositoryPort {
     Optional<Booking> findByCode(String code);
     List<Booking> findAll();
     List<Booking> findByUserId(UUID userId);
+    Page<Booking> findPageByUserId(UUID userId, Pageable pageable);
     List<String> findOccupiedSeatLabelsByShowTimeId(UUID showTimeId, LocalDateTime now);
     boolean existsByCode(String code);
     int updateStatusIfMatches(UUID id, BookingStatus newStatus, BookingStatus expectedBookingStatus, PaymentStatus expectedPaymentStatus);

@@ -197,6 +197,16 @@ public class BookingService implements CreateBookingUseCase, GetBookingUseCase, 
 
     @Override
     @Transactional(readOnly = true)
+    public Page<Booking> getMyBookingsPage(Pageable pageable) {
+        UUID userId = userContextHolderPort.getCurrentUserId();
+        if (userId == null) {
+            throw new UserNotFoundException("User is not authenticated");
+        }
+        return bookingRepositoryPort.findPageByUserId(userId, pageable);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public List<String> getOccupiedSeatsByShowTime(UUID showTimeId) {
         showTimeRepositoryPort.findShowTimeById(showTimeId)
                 .orElseThrow(() -> new ShowTimeNotFoundException("ShowTime with id " + showTimeId + " not found"));

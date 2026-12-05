@@ -3,6 +3,8 @@ package com.jg.sistema.booking.infrastructure.persistence.repositories;
 import com.jg.sistema.booking.domain.model.BookingStatus;
 import com.jg.sistema.booking.domain.model.PaymentStatus;
 import com.jg.sistema.booking.infrastructure.persistence.entities.BookingEntity;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
@@ -28,6 +30,8 @@ public interface PostgreSqlBookingRepository extends JpaRepository<BookingEntity
 
     @EntityGraph(attributePaths = "details")
     List<BookingEntity> findByUserIdOrderByCreatAtDesc(UUID userId);
+
+    Page<BookingEntity> findByUserId(UUID userId, Pageable pageable);
     boolean existsByCode(String code);
 
     @Query(value = "SELECT CONCAT(s.\"row\",s.number) FROM seat_occupations o JOIN seats s ON s.id=o.seat_id WHERE o.show_time_id=:showTimeId", nativeQuery = true)
