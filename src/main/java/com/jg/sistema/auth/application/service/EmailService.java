@@ -32,24 +32,10 @@ public class EmailService implements SendCodeEmailUseCase, VerifyEmailUseCase, R
     @Transactional
     public void sendCodeToEmail(String email) {
         email = email.strip().toLowerCase(Locale.ROOT);
-        limiter.check("resend:"+email,1,Duration.ofMinutes(1));
+        limiter.check("resend:" + email, 1, Duration.ofMinutes(1));
 
         User user = userRepository.findByEmail(email).orElseThrow(() -> new UserNotFoundException("User not found"));
-        emailSender.deleteEmailVerificationByEmail(user.email());
-
-        String code = getOTP();
-        String subject = "VERIFICATION CODE";
-        String body = "Your verification code is: " + code + " this code expires in 5 minutes.";
-        emailSender.sendEmail(email, subject, body);
-
-        EmailVerification emailVerification = new EmailVerification(
-                null,
-                user.id(),
-                code,
-                email,
-                LocalDateTime.now(clock).plusMinutes(5)
-        );
-        emailSender.saveEmailVerification(emailVerification);
+        issueAndSendCode(user);
     }
 
     @Override
@@ -72,6 +58,9 @@ public class EmailService implements SendCodeEmailUseCase, VerifyEmailUseCase, R
     @Override
     @Transactional
     public void resendEmailVerificationCode(String email) {
+        email = email.strip().toLowerCase(Locale.ROOT);
+        limiter.check("resend:" + email, 1, Duration.ofMinutes(1));
+
         User user = userRepository.findByEmail(email)
                 .orElseThrow(() -> new UserNotFoundException("User not found"));
 
@@ -79,7 +68,25 @@ public class EmailService implements SendCodeEmailUseCase, VerifyEmailUseCase, R
             throw new VerifyCodeException("This account is already verified.");
         }
 
-        sendCodeToEmail(email);
+        issueAndSendCode(user);
+    }
+
+    private void issueAndSendCode(User user) {
+        emailSender.deleteEmailVerificationByEmail(user.email());
+
+        String code = getOTP();
+        String subject = "VERIFICATION CODE";
+        String body = "Your verification code is: " + code + " this code expires in 5 minutes.";
+        emailSender.sendEmail(user.email(), subject, body);
+
+        EmailVerification emailVerification = new EmailVerification(
+                null,
+                user.id(),
+                code,
+                user.email(),
+                LocalDateTime.now(clock).plusMinutes(5)
+        );
+        emailSender.saveEmailVerification(emailVerification);
     }
 
     private String getOTP() {
