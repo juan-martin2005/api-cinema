@@ -16,6 +16,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Clock;
 import java.time.Instant;
 import java.util.UUID;
 
@@ -27,6 +28,7 @@ public class RefreshTokenService implements RefreshTokenUseCase {
     private final TokenGeneratorPort tokenGeneratorPort;
     private final UserRepositoryPort userRepositoryPort;
     private final RefreshTokenPort refreshTokenPort;
+    private final Clock clock;
 
     @Value("${spring.security.jwt.refresh-expiration}")
     private Long expiration;
@@ -41,7 +43,7 @@ public class RefreshTokenService implements RefreshTokenUseCase {
                 null,
                 refreshToken,
                 userId,
-                Instant.now().plusMillis(expiration)
+                Instant.now(clock).plusMillis(expiration)
         );
        refreshTokenPort.save(token);
 
@@ -50,7 +52,7 @@ public class RefreshTokenService implements RefreshTokenUseCase {
 
     @Override
     public RefreshToken verifyExpiration(RefreshToken token) {
-        if(token.isExpired()){
+        if(token.isExpired(Instant.now(clock))){
             refreshTokenPort.deleteByUserId(token.userId());
             throw new RefreshTokenExpiredException("The refresh token has expired");
         }

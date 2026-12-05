@@ -191,7 +191,7 @@ class BookingPaymentTests {
     }
     @Test void expiredRefreshRevocationCommitsEvenOnError() {
         String token=refresh.createRefreshToken(user);
-        jdbc.update("UPDATE refresh_token SET expiry_date=?",java.time.OffsetDateTime.now().minusDays(1));
+        jdbc.update("UPDATE refresh_token SET expiry_date=?",OffsetDateTime.ofInstant(clock.instant().minus(Duration.ofDays(1)),ZoneOffset.UTC));
         assertThrows(RefreshTokenExpiredException.class,()->refresh.refreshAccessToken(token));
         assertEquals(0,jdbc.queryForObject("SELECT COUNT(*) FROM refresh_token",Integer.class));
     }

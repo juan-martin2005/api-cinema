@@ -10,6 +10,10 @@ public record RefreshToken(
         Instant expiryDate
 ) {
     public boolean isExpired() {
-        return expiryDate != null && expiryDate.isBefore(Instant.now());
+        return isExpired(Instant.now());
+    }
+
+    public boolean isExpired(Instant now) {
+        return expiryDate != null && expiryDate.isBefore(now);
     }
 }
