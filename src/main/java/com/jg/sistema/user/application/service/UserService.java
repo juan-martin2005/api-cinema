@@ -17,6 +17,8 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.nio.charset.StandardCharsets;
+import java.time.Clock;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Set;
@@ -31,6 +33,7 @@ public class UserService implements GetUserUseCase, CreateUserUseCase, RegisterU
     private final EncryptionPort encryptionPort;
     private final UserContextHolderPort userContextHolder;
     private final RolRepositoryPort rolRepository;
+    private final Clock clock;
 
     @Override
     @Transactional(readOnly = true)
@@ -53,6 +56,7 @@ public class UserService implements GetUserUseCase, CreateUserUseCase, RegisterU
     @Override
     @Transactional
     public void createUser(User user) {
+        validatePassword(user.password());
         String password = encryptionPort.encode(user.password());
         userRepository.findByEmail(user.email()).ifPresent(existingUser -> {
             throw new EmailAlreadyExistsException("Email is already in use");
@@ -67,7 +71,8 @@ public class UserService implements GetUserUseCase, CreateUserUseCase, RegisterU
                 user.lastName(),
                 user.email(),
                 password,
-                roles
+                roles,
+                LocalDateTime.now(clock)
         );
         userRepository.save(newUser);
 
@@ -76,7 +81,8 @@ public class UserService implements GetUserUseCase, CreateUserUseCase, RegisterU
     @Override
     @Transactional
     public void registerUser(User user) {
-        String password = user.password() != null ? encryptionPort.encode(user.password()) : null;
+        validatePassword(user.password());
+        String password = encryptionPort.encode(user.password());
         userRepository.findByEmail(user.email()).ifPresent(existingUser -> {
             throw new EmailAlreadyExistsException("Email is already in use");
         });
@@ -88,7 +94,8 @@ public class UserService implements GetUserUseCase, CreateUserUseCase, RegisterU
                 user.lastName(),
                 user.email(),
                 password,
-                roles
+                roles,
+                LocalDateTime.now(clock)
         );
         userRepository.save(newUser);
     }
@@ -99,6 +106,7 @@ public class UserService implements GetUserUseCase, CreateUserUseCase, RegisterU
         if (userRepository.findByEmail(email).isEmpty()) {
             Role role = rolRepository.findByName("USER").orElseThrow(() -> new RolNotFoundException("Default role not found: USER"));
             Set<Role> roles = Set.of(role);
+            LocalDateTime now = LocalDateTime.now(clock);
             User newUser = new User(
                     null,
                     name,
@@ -108,8 +116,8 @@ public class UserService implements GetUserUseCase, CreateUserUseCase, RegisterU
                     true,
                     roles,
                     true,
-                    LocalDateTime.now(),
-                    LocalDateTime.now()
+                    now,
+                    now
             );
             userRepository.save(newUser);
         }
@@ -119,7 +127,8 @@ public class UserService implements GetUserUseCase, CreateUserUseCase, RegisterU
     @Transactional
     public void toggleUserStatus(UUID id) {
         User user = userRepository.findById(id).orElseThrow(() -> new UserNotFoundException("User not found with id: " + id));
-        User updatedUser = user.isActive() ? user.deactivate() : user.activate();
+        LocalDateTime now = LocalDateTime.now(clock);
+        User updatedUser = Boolean.TRUE.equals(user.isActive()) ? user.deactivate(now) : user.activate(now);
         userRepository.save(updatedUser);
         userRepository.revokeSessions(id);
     }
@@ -128,12 +137,21 @@ public class UserService implements GetUserUseCase, CreateUserUseCase, RegisterU
     @Transactional
     public void changePassword(ChangePasswordCommand changePassword) {
         UUID id = userContextHolder.getCurrentUserId();
+        if (id == null) {
+            throw new UserNotFoundException("User is not authenticated");
+        }
         User user = userRepository.findById(id).orElseThrow(() -> new UserNotFoundException("User not found with id: " + id));
         String newPassword = changePassword.newPassword();
+
+        if (user.password() == null || user.password().isBlank()) {
+            throw new PasswordArgumentException("This account uses external OAuth sign-in and does not have a local password");
+        }
 
         if (!encryptionPort.matches(changePassword.currentPassword(), user.password())) {
             throw new InvalidCredentialException("Current password is incorrect");
         }
+
+        validatePassword(newPassword);
 
         if(!newPassword.equals(changePassword.confirmNewPassword())) {
             throw new PasswordArgumentException("New password and confirm new password do not match");
@@ -144,9 +162,16 @@ public class UserService implements GetUserUseCase, CreateUserUseCase, RegisterU
 
         String encodedPassword = encryptionPort.encode(newPassword);
         userRepository.save(
-                user.changePassword(encodedPassword)
+                user.changePassword(encodedPassword, LocalDateTime.now(clock))
         );
         userRepository.revokeSessions(id);
+    }
+
+    private void validatePassword(String password) {
+        if (password == null || password.isBlank() || password.length() < 8 || password.length() > 72
+                || password.getBytes(StandardCharsets.UTF_8).length > 72) {
+            throw new PasswordArgumentException("Password must be between 8 and 72 characters and maximum 72 bytes in UTF-8");
+        }
     }
 
 }

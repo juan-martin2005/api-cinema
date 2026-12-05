@@ -32,6 +32,10 @@ public record User(
     }
 
     public User create(UUID id, String name, String lastName, String email, String password, Set<Role> roles) {
+        return create(id, name, lastName, email, password, roles, LocalDateTime.now());
+    }
+
+    public User create(UUID id, String name, String lastName, String email, String password, Set<Role> roles, LocalDateTime now) {
         return new User(
                 id,
                 name,
@@ -41,37 +45,53 @@ public record User(
                 true,
                 roles,
                 true,
-                LocalDateTime.now(),
-                LocalDateTime.now()
+                now,
+                now
         );
     }
 
     public User register(UUID id, String name, String lastName, String email, String password, Set<Role> roles) {
+        return register(id, name, lastName, email, password, roles, LocalDateTime.now());
+    }
+
+    public User register(UUID id, String name, String lastName, String email, String password, Set<Role> roles, LocalDateTime now) {
         return new User(
                 id,
                 name,
                 lastName,
                 email,
                 password,
-                isActive,
+                false,
                 roles,
-                isVerified,
-                LocalDateTime.now(),
-                LocalDateTime.now()
+                false,
+                now,
+                now
         );
     }
 
     public User changePassword(String newPassword) {
-        return copy(newPassword, isActive, LocalDateTime.now());
+        return changePassword(newPassword, LocalDateTime.now());
+    }
+
+    public User changePassword(String newPassword, LocalDateTime now) {
+        return copy(newPassword, isActive, now);
     }
 
     public User activate() {
-        if(isActive) return this;
-
-        return copy(password, true, LocalDateTime.now());
+        return activate(LocalDateTime.now());
     }
+
+    public User activate(LocalDateTime now) {
+        if (Boolean.TRUE.equals(isActive)) return this;
+        return copy(password, true, now);
+    }
+
     public User deactivate() {
-        if(!isActive) return this;
-        return copy(password, false, LocalDateTime.now());
+        return deactivate(LocalDateTime.now());
+    }
+
+    public User deactivate(LocalDateTime now) {
+        if (!Boolean.TRUE.equals(isActive)) return this;
+        return copy(password, false, now);
     }
 }
