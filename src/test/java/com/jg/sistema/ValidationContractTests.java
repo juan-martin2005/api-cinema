@@ -319,4 +319,20 @@ class ValidationContractTests {
         assertFalse(msg.contains("arg0"));
         assertFalse(msg.contains("secretPath"));
     }
+
+    @Test
+    void createCinemaRoomRejectsNullSeatElementWithoutCreatingRoom() throws Exception {
+        int beforeCount = jdbc.queryForObject("SELECT COUNT(*) FROM cinema_rooms", Integer.class);
+
+        mvc.perform(post("/api/cinema-rooms")
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"cinemaId\":\"" + cinema + "\",\"name\":\"Null Seat Room\",\"seats\":[null]}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.status").value(400))
+                .andExpect(jsonPath("$.error").value("Error in fields"));
+
+        assertEquals(beforeCount, jdbc.queryForObject("SELECT COUNT(*) FROM cinema_rooms", Integer.class));
+        assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM cinema_rooms WHERE name = 'Null Seat Room'", Integer.class));
+    }
 }
