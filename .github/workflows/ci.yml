@@ -17,6 +17,27 @@ jobs:
           cache: maven
       - name: Run unit and PostgreSQL integration tests
         run: bash mvnw -B clean verify
+      - name: Verify PostgreSQL test suite was not skipped
+        run: |
+          python3 - <<'PY'
+          import os
+          import sys
+          import xml.etree.ElementTree as ET
+
+          report = "target/surefire-reports/TEST-com.jg.sistema.PostgresBookingTests.xml"
+          if not os.path.isfile(report):
+              sys.exit(f"Missing Surefire report: {report}")
+
+          suite = ET.parse(report).getroot()
+          tests = int(suite.attrib.get("tests", "0"))
+          skipped = int(suite.attrib.get("skipped", "0"))
+          print(f"PostgresBookingTests: tests={tests}, skipped={skipped}")
+
+          if tests == 0 or skipped > 0:
+              sys.exit(
+                  f"PostgreSQL test suite must run in CI without skipped tests (tests={tests}, skipped={skipped})"
+              )
+          PY
       - name: Retain test reports
         if: always()
         uses: actions/upload-artifact@v4
