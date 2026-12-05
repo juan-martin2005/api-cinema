@@ -27,6 +27,11 @@ public class JpaMovieRepository implements MovieRepositoryPort {
     }
 
     @Override
+    public boolean existsByTitleAndIdNot(String title, UUID id) {
+        return movieRepository.existsByTitleIgnoreCaseAndIdNot(title, id);
+    }
+
+    @Override
     @Cacheable(value = "movieById", key = "#id", unless = "#result == null")
     public Optional<Movie> findById(UUID id) {
         return movieRepository.findById(id).map(MovieMapper::mapToDomain);

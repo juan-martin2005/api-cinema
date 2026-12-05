@@ -1,6 +1,5 @@
 package com.jg.sistema.movie.application.service;
 
-import com.cloudinary.utils.ObjectUtils;
 import com.jg.sistema.movie.application.port.in.CreateMovieUseCase;
 import com.jg.sistema.movie.application.port.in.GetMovieUseCase;
 import com.jg.sistema.movie.application.port.in.UpdateMovieUseCase;
@@ -18,7 +17,9 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -38,73 +39,93 @@ public class MovieService implements GetMovieUseCase, CreateMovieUseCase, Update
     public Page<Movie> search(Pageable pageable,String title,String genre) { return movieRepository.search(pageable,title,genre); }
     private final CloudStorePort cloudStorePort;
     private final CoordinationPort coordination;
+    private final PlatformTransactionManager transactionManager;
 
     @Override
-    @Transactional
+    @Transactional(readOnly = true)
     public Movie getById(UUID id) {
         return movieRepository.findById(id).orElseThrow(() -> new MovieNotFoundException("Movie not found with id: " + id));
     }
 
     @Override
-    @Transactional
     public void createMovie(Movie movie, MultipartFile file) {
-        if(movieRepository.existsByTitle(movie.title())){
+        if (movieRepository.existsByTitle(movie.title())) {
             throw new MovieAlreadyExistsException("Movie already exists with title: " + movie.title());
         }
         String posterUrl = saveFile(file);
-        Movie cMovie = new Movie(
-                movie.id(),
-                movie.title(),
-                movie.description(),
-                posterUrl,
-                movie.classification(),
-                movie.duration(),
-                movie.genre(),
-                movie.isNewRelease(),
-                movie.isPreSale(),
-                movie.openingDate()
-        );
-        movieRepository.save(cMovie);
+        new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+            if (movieRepository.existsByTitle(movie.title())) {
+                throw new MovieAlreadyExistsException("Movie already exists with title: " + movie.title());
+            }
+            Movie cMovie = new Movie(
+                    movie.id(),
+                    movie.title(),
+                    movie.description(),
+                    posterUrl,
+                    movie.classification(),
+                    movie.duration(),
+                    movie.genre(),
+                    movie.isNewRelease(),
+                    movie.isPreSale(),
+                    movie.openingDate()
+            );
+            movieRepository.save(cMovie);
+        });
     }
 
     @Override
-    @Transactional
     public void updateMovie(Movie movie, UUID id, MultipartFile file) {
-        coordination.lockMovie(id);
-        Movie m = movieRepository.findAuthoritativeById(id).orElseThrow(() -> new MovieNotFoundException("Movie not found with id: " + id));
-        if (!Objects.equals(m.duration(), movie.duration()) && coordination.hasFutureShowTimes(id))
-            throw new ResponseStatusException(HttpStatus.CONFLICT,"Cannot change duration while future showtimes exist");
-        String posterUrl = (file == null || file.isEmpty()) ? m.posterUrl() : saveFile(file);
-        Movie uMovie = new Movie(
-                id,
-                movie.title(),
-                movie.description(),
-                posterUrl,
-                movie.classification(),
-                movie.duration(),
-                movie.genre(),
-                movie.isNewRelease(),
-                movie.isPreSale(),
-                movie.openingDate()
-        );
-        movieRepository.save(uMovie);
+        Movie existing = movieRepository.findAuthoritativeById(id)
+                .orElseThrow(() -> new MovieNotFoundException("Movie not found with id: " + id));
+        if (movieRepository.existsByTitleAndIdNot(movie.title(), id)) {
+            throw new MovieAlreadyExistsException("Movie already exists with title: " + movie.title());
+        }
+        if (!Objects.equals(existing.duration(), movie.duration()) && coordination.hasFutureShowTimes(id)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Cannot change duration while future showtimes exist");
+        }
+
+        String uploadedPosterUrl = (file == null || file.isEmpty()) ? null : saveFile(file);
+
+        new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+            coordination.lockMovie(id);
+            Movie m = movieRepository.findAuthoritativeById(id)
+                    .orElseThrow(() -> new MovieNotFoundException("Movie not found with id: " + id));
+            if (movieRepository.existsByTitleAndIdNot(movie.title(), id)) {
+                throw new MovieAlreadyExistsException("Movie already exists with title: " + movie.title());
+            }
+            if (!Objects.equals(m.duration(), movie.duration()) && coordination.hasFutureShowTimes(id)) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "Cannot change duration while future showtimes exist");
+            }
+            String posterUrl = uploadedPosterUrl != null ? uploadedPosterUrl : m.posterUrl();
+            Movie uMovie = new Movie(
+                    id,
+                    movie.title(),
+                    movie.description(),
+                    posterUrl,
+                    movie.classification(),
+                    movie.duration(),
+                    movie.genre(),
+                    movie.isNewRelease(),
+                    movie.isPreSale(),
+                    movie.openingDate()
+            );
+            movieRepository.save(uMovie);
+        });
     }
 
     private String saveFile(MultipartFile file){
-        if(file.isEmpty()){
+        if(file == null || file.isEmpty()){
             throw new EmptyFileException("File is empty");
         }
         try {
             String contentType = file.getContentType();
             validateContentType(contentType);
 
-            //Parameter Cloudinary config
-            Map<String, Object> params = ObjectUtils.asMap(
+            Map<String, Object> params = Map.of(
                     "folder", DIRECTORY,
-                    "format","webp",
-                    "quality","auto"
+                    "format", "webp",
+                    "quality", "auto"
             );
-
 
             Map<?, ?> uploadResult = cloudStorePort.upload(file.getBytes(), params);
             return (String) uploadResult.get("secure_url");

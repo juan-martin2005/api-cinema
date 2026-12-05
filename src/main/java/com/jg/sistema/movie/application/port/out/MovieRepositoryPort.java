@@ -10,6 +10,7 @@ import java.util.UUID;
 public interface MovieRepositoryPort {
     Page<Movie> search(Pageable pageable, String title, String genre);
     boolean existsByTitle(String title);
+    boolean existsByTitleAndIdNot(String title, UUID id);
     Optional<Movie> findById(UUID id);
     Optional<Movie> findAuthoritativeById(UUID id);
     void save(Movie movie);

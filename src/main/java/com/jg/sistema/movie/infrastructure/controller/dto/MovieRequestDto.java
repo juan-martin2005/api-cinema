@@ -3,12 +3,13 @@ package com.jg.sistema.movie.infrastructure.controller.dto;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
+import jakarta.validation.constraints.Size;
 
 import java.time.LocalDateTime;
 
 public record MovieRequestDto(
         @NotBlank String title,
-        @NotBlank String description,
+        @NotBlank @Size(max = 255) String description,
         @NotBlank String classification,
         @NotNull @Positive Integer duration,
         @NotBlank String genre,
