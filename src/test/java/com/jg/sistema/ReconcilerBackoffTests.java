@@ -35,7 +35,9 @@ import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
@@ -49,6 +51,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.ArgumentMatchers.nullable;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -412,5 +415,86 @@ class ReconcilerBackoffTests {
         } finally {
             ReflectionTestUtils.setField(payments, "maxRefundGenerations", 5);
         }
+    }
+
+    @Test
+    void pendingRefundBatchDoesNotStarveNewerCandidates() {
+        LocalDateTime baseCreated = now().minusMinutes(200);
+        LocalDateTime checkoutExpires = now().plusMinutes(10);
+        Instant expiresInstant = checkoutExpires.atZone(ZONE).toInstant();
+        Map<String, PaymentGateway.Checkout> sessionsById = new HashMap<>();
+        List<UUID> bookingIds = new ArrayList<>(101);
+
+        for (int i = 1; i <= 101; i++) {
+            UUID seatId = i == 1 ? seat : UUID.randomUUID();
+            if (i > 1) {
+                jdbc.update(
+                        "INSERT INTO seats(id,\"row\",number,pos_x,pos_y,room_id) VALUES (?,'A',?,?,0,?)",
+                        seatId, i, i - 1, room
+                );
+            }
+            UUID bookingId = UUID.randomUUID();
+            UUID attemptId = UUID.randomUUID();
+            bookingIds.add(bookingId);
+            String sessionId = "cs_pending_" + i;
+            String paymentIntentId = "pi_pending_" + i;
+
+            jdbc.update(
+                    "INSERT INTO bookings(id,code,booking_status,payment_status,sub_total,tax,total,creat_at,expired_at,show_time_entity_id,user_id) "
+                            + "VALUES (?,?,'CANCELLED','REFUND_PENDING',18.00,3.24,21.24,?,?,?,?)",
+                    bookingId, "BKG-PEND-" + i, baseCreated.plusMinutes(i), checkoutExpires, show, user
+            );
+            jdbc.update(
+                    "INSERT INTO booking_details(id,seat_label,ticket_type,price,booking_id) VALUES (?,?,'2D',18.00,?)",
+                    UUID.randomUUID(), "A" + i, bookingId
+            );
+            jdbc.update(
+                    "INSERT INTO seat_occupations(show_time_id,seat_id,booking_id) VALUES (?,?,?)",
+                    show, seatId, bookingId
+            );
+            jdbc.update(
+                    "INSERT INTO payment_attempts(id,booking_id,session_id,payment_intent_id,state,checkout_expires_at,updated_at) "
+                            + "VALUES (?,?,?,?,'READY',?,?)",
+                    attemptId, bookingId, sessionId, paymentIntentId, checkoutExpires, baseCreated.plusMinutes(i)
+            );
+            sessionsById.put(sessionId, new PaymentGateway.Checkout(
+                    sessionId, "https://checkout.stripe.com/test", paymentIntentId, "complete", true,
+                    2124L, "pen", expiresInstant, bookingId.toString(), attemptId.toString()
+            ));
+        }
+
+        UUID booking101 = bookingIds.get(100);
+        when(gateway.retrieve(anyString())).thenAnswer(inv -> sessionsById.get((String) inv.getArgument(0)));
+        when(gateway.refund(anyString(), anyString(), nullable(String.class))).thenAnswer(inv -> {
+            String intent = inv.getArgument(1);
+            if ("pi_pending_101".equals(intent)) {
+                return new PaymentGateway.RefundResult("re_ok_101", "succeeded");
+            }
+            return new PaymentGateway.RefundResult("re_pending_" + intent, "pending");
+        });
+
+        runReconcileCycle();
+
+        assertEquals(PaymentStatus.REFUND_PENDING, bookings.getBookingById(booking101).paymentStatus());
+        assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM seat_occupations WHERE booking_id=?", Integer.class, booking101));
+        assertNull(jdbc.queryForObject("SELECT next_reconcile_at FROM bookings WHERE id=?", LocalDateTime.class, booking101));
+        assertEquals(100, jdbc.queryForObject(
+                "SELECT COUNT(*) FROM bookings WHERE payment_status='REFUND_PENDING' AND reconcile_attempts=0 AND next_reconcile_at=?",
+                Integer.class, now().plusSeconds(30)
+        ));
+        assertEquals(101, jdbc.queryForObject("SELECT COUNT(*) FROM seat_occupations", Integer.class));
+
+        advanceSeconds(30);
+        runReconcileCycle();
+
+        assertEquals(PaymentStatus.REFUNDED, bookings.getBookingById(booking101).paymentStatus());
+        assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM seat_occupations WHERE booking_id=?", Integer.class, booking101));
+        assertEquals(0, jdbc.queryForObject("SELECT reconcile_attempts FROM bookings WHERE id=?", Integer.class, booking101));
+        assertNull(jdbc.queryForObject("SELECT next_reconcile_at FROM bookings WHERE id=?", LocalDateTime.class, booking101));
+        assertEquals(100, jdbc.queryForObject(
+                "SELECT COUNT(*) FROM bookings WHERE payment_status='REFUND_PENDING' AND reconcile_attempts=0",
+                Integer.class
+        ));
+        assertEquals(100, jdbc.queryForObject("SELECT COUNT(*) FROM seat_occupations", Integer.class));
     }
 }

@@ -36,7 +36,7 @@ public class PaymentService implements PaymentOperations {
     @Value("${app.jobs-enabled:true}") private boolean jobsEnabled;
     @Value("${app.max-refund-generations:5}") private int maxRefundGenerations;
     public record CheckoutResponse(String sessionId,String url,LocalDateTime expiresAt) {}
-    private record Attempt(UUID id,UUID booking,String session,String state,LocalDateTime expires,String refund,int generation) {}
+    private record Attempt(UUID id,UUID booking,String session,String state,LocalDateTime expires,String refund,int generation,LocalDateTime updatedAt) {}
     private TransactionTemplate tx() { return new TransactionTemplate(manager); }
     private LocalDateTime now() { return LocalDateTime.now(clock); }
     static Duration backoffDelay(int attempts) {
@@ -54,6 +54,36 @@ public class PaymentService implements PaymentOperations {
     private void resetBackoffLocked(UUID id) {
         jdbc.update("UPDATE bookings SET reconcile_attempts=0,next_reconcile_at=NULL WHERE id=?", id);
     }
+    private void reschedulePendingLocked(UUID id, LocalDateTime currentTime) {
+        jdbc.update("UPDATE bookings SET reconcile_attempts=0,next_reconcile_at=? WHERE id=?",
+                currentTime.plusSeconds(BASE_BACKOFF_SECONDS), id);
+    }
+    private boolean isReconcileCandidate(Map<String, Object> b, Attempt a, LocalDateTime currentTime) {
+        boolean expiredPending = "PENDING".equals(b.get("booking_status"))
+                && b.get("expired_at") != null
+                && !date(b.get("expired_at")).isAfter(currentTime);
+        boolean pendingPayment = "CANCEL_PENDING".equals(b.get("payment_status"))
+                || "REFUND_PENDING".equals(b.get("payment_status"));
+        boolean staleCreating = a != null
+                && "CREATING".equals(a.state())
+                && !a.updatedAt().isAfter(currentTime.minusSeconds(30));
+        return expiredPending || pendingPayment || staleCreating;
+    }
+    private void settleAfterReconcile(UUID id) {
+        tx().executeWithoutResult(status -> {
+            var b = lock(id);
+            LocalDateTime currentTime = now();
+            if (isReconcileCandidate(b, attempt(id), currentTime)) {
+                Object nextObj = b.get("next_reconcile_at");
+                LocalDateTime nextAt = nextObj == null ? null : date(nextObj);
+                if (nextAt == null || !nextAt.isAfter(currentTime)) {
+                    reschedulePendingLocked(id, currentTime);
+                }
+            } else {
+                resetBackoffLocked(id);
+            }
+        });
+    }
     private Map<String,Object> lock(UUID id) {
         var rows=jdbc.queryForList("SELECT * FROM bookings WHERE id=? FOR UPDATE",id);
         if(rows.isEmpty()) throw new ResponseStatusException(NOT_FOUND,"Reservation not found");
@@ -66,7 +96,7 @@ public class PaymentService implements PaymentOperations {
     private Attempt attempt(UUID booking) {
         var rows=jdbc.queryForList("SELECT * FROM payment_attempts WHERE booking_id=?",booking);
         if(rows.isEmpty()) return null;
-        var p=rows.getFirst(); return new Attempt((UUID)p.get("id"),booking,(String)p.get("session_id"),(String)p.get("state"),date(p.get("checkout_expires_at")),(String)p.get("refund_id"),((Number)p.get("refund_generation")).intValue());
+        var p=rows.getFirst(); return new Attempt((UUID)p.get("id"),booking,(String)p.get("session_id"),(String)p.get("state"),date(p.get("checkout_expires_at")),(String)p.get("refund_id"),((Number)p.get("refund_generation")).intValue(),date(p.get("updated_at")));
     }
     public CheckoutResponse checkout(UUID id) {
         gateway.ensureConfigured();
@@ -81,8 +111,9 @@ public class PaymentService implements PaymentOperations {
                 throw new ResponseStatusException(CONFLICT,"Checkout requires at least 35 minutes before showtime");
             UUID aid=UUID.randomUUID();
             var expires=now().plusMinutes(31).withNano(0);
-            jdbc.update("INSERT INTO payment_attempts(id,booking_id,state,updated_at,checkout_expires_at) VALUES (?,?,'CREATING',?,?)",aid,id,now(),expires);
-            return new Attempt(aid,id,null,"CREATING",expires,null,0);
+            var updatedAt=now();
+            jdbc.update("INSERT INTO payment_attempts(id,booking_id,state,updated_at,checkout_expires_at) VALUES (?,?,'CREATING',?,?)",aid,id,updatedAt,expires);
+            return new Attempt(aid,id,null,"CREATING",expires,null,0,updatedAt);
         });
         var session=a.session()==null?createSession(a):gateway.retrieve(a.session());
         return new CheckoutResponse(session.id(),session.url(),LocalDateTime.ofInstant(session.expiresAt(),clock.getZone()));
@@ -241,7 +272,7 @@ public class PaymentService implements PaymentOperations {
                     }
                 } else {
                     jdbc.update("UPDATE payment_attempts SET refund_id=?,state=?,updated_at=? WHERE id=?",refund.id(),"REFUNDING",now(),locked.id());
-                    resetBackoffLocked(id);
+                    reschedulePendingLocked(id,now());
                 }
             });
         }
@@ -262,6 +293,7 @@ public class PaymentService implements PaymentOperations {
             try {
                 boolean expired=Boolean.TRUE.equals(jdbc.queryForObject("SELECT expired_at<=? FROM bookings WHERE id=?",Boolean.class,now(),id));
                 recover(id,expired);
+                settleAfterReconcile(id);
             } catch(Exception ex) {
                 recordReconcileFailure(id);
                 log.warn("Payment reconciliation will retry reservation {} ({})",id,ex.getClass().getSimpleName());
