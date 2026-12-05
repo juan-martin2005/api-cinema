@@ -11,8 +11,9 @@ CREATE TABLE movies (id UUID PRIMARY KEY, title VARCHAR(255), description VARCHA
 CREATE TABLE show_times (id UUID PRIMARY KEY, movie_id UUID REFERENCES movies, cinema_room_id UUID REFERENCES cinema_rooms, format_id BIGINT REFERENCES formats, start_time TIMESTAMP, end_time TIMESTAMP, CHECK(end_time > start_time));
 CREATE INDEX showtime_movie_start ON show_times(movie_id,start_time);
 CREATE INDEX showtime_room_start ON show_times(cinema_room_id,start_time);
-CREATE TABLE bookings (id UUID PRIMARY KEY, code VARCHAR(255) NOT NULL UNIQUE, booking_status VARCHAR(255) NOT NULL, payment_status VARCHAR(255), sub_total NUMERIC(38,2) NOT NULL, tax NUMERIC(38,2) NOT NULL, total NUMERIC(38,2) NOT NULL, creat_at TIMESTAMP NOT NULL, expired_at TIMESTAMP, show_time_entity_id UUID REFERENCES show_times, user_id UUID REFERENCES users);
+CREATE TABLE bookings (id UUID PRIMARY KEY, code VARCHAR(255) NOT NULL UNIQUE, booking_status VARCHAR(255) NOT NULL, payment_status VARCHAR(255), sub_total NUMERIC(38,2) NOT NULL, tax NUMERIC(38,2) NOT NULL, total NUMERIC(38,2) NOT NULL, creat_at TIMESTAMP NOT NULL, expired_at TIMESTAMP, show_time_entity_id UUID REFERENCES show_times, user_id UUID REFERENCES users, reconcile_attempts INTEGER NOT NULL DEFAULT 0, next_reconcile_at TIMESTAMP NULL);
 CREATE INDEX booking_user_created ON bookings(user_id,creat_at);
+CREATE INDEX booking_reconcile_schedule ON bookings(next_reconcile_at NULLS FIRST, creat_at);
 CREATE TABLE booking_details (id UUID PRIMARY KEY, seat_label VARCHAR(255) NOT NULL, ticket_type VARCHAR(255), price NUMERIC(10,2) NOT NULL, booking_id UUID REFERENCES bookings);
 CREATE TABLE seat_occupations (show_time_id UUID NOT NULL REFERENCES show_times, seat_id UUID NOT NULL REFERENCES seats, booking_id UUID NOT NULL REFERENCES bookings, PRIMARY KEY(show_time_id,seat_id));
 CREATE INDEX occupation_booking ON seat_occupations(booking_id);
