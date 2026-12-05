@@ -8,11 +8,11 @@ import jakarta.validation.constraints.Size;
 import java.time.LocalDateTime;
 
 public record MovieRequestDto(
-        @NotBlank String title,
+        @NotBlank @Size(max = 255) String title,
         @NotBlank @Size(max = 255) String description,
-        @NotBlank String classification,
+        @NotBlank @Size(max = 255) String classification,
         @NotNull @Positive Integer duration,
-        @NotBlank String genre,
+        @NotBlank @Size(max = 255) String genre,
         Boolean isNewRelease,
         Boolean isPreSale,
         LocalDateTime openingDate
