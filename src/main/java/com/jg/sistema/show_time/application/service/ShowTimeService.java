@@ -70,13 +70,19 @@ public class ShowTimeService implements GetShowTimeUseCase, CreateShowTimeUseCas
     @Override
     @Transactional
     public void createShowTime(ShowTime showTime) {
-        coordination.lockMovie(showTime.movie().id());
-        coordination.lockRoom(showTime.cinemaRoom().id());
+        UUID movieId = showTime.movie().id();
+        UUID roomId = showTime.cinemaRoom().id();
+        movieRepositoryPort.findAuthoritativeById(movieId)
+                .orElseThrow(() -> new MovieNotFoundException("Movie not found with id: " + movieId));
+        cinemaRoomRepositoryPort.findById(roomId)
+                .orElseThrow(() -> new CinemaRoomNotFoundException("Cinema room not found with id: " + roomId));
+        coordination.lockMovie(movieId);
+        coordination.lockRoom(roomId);
         validateFuture(showTime.startTime());
-        Movie movie = movieRepositoryPort.findAuthoritativeById(showTime.movie().id())
-                .orElseThrow(() -> new MovieNotFoundException("Movie not found with id: " + showTime.movie().id()));
-        CinemaRoom cinemaRoom = cinemaRoomRepositoryPort.findById(showTime.cinemaRoom().id())
-                .orElseThrow(() -> new CinemaRoomNotFoundException("Cinema room not found with id: " + showTime.cinemaRoom().id()));
+        Movie movie = movieRepositoryPort.findAuthoritativeById(movieId)
+                .orElseThrow(() -> new MovieNotFoundException("Movie not found with id: " + movieId));
+        CinemaRoom cinemaRoom = cinemaRoomRepositoryPort.findById(roomId)
+                .orElseThrow(() -> new CinemaRoomNotFoundException("Cinema room not found with id: " + roomId));
 
         LocalDateTime startTime = showTime.startTime();
         LocalDateTime endTime = startTime.plusMinutes(movie.duration());
@@ -95,30 +101,39 @@ public class ShowTimeService implements GetShowTimeUseCase, CreateShowTimeUseCas
     @Override
     @Transactional
     public void updateShowTime(UUID id, ShowTime showTime) {
-        coordination.lockShowTime(id);
-        if (coordination.hasBookings(id)) throw new ShowTimeAlreadyExistException("Cannot reschedule a showtime with active reservations");
-        coordination.lockMovie(showTime.movie().id());
-        coordination.lockRoom(showTime.cinemaRoom().id());
-        validateFuture(showTime.startTime());
         ShowTime existing = showTimeRepositoryPort.findShowTimeById(id)
                 .orElseThrow(() -> new ShowTimeNotFoundException("ShowTime not found with id: " + id));
+        coordination.lockShowTime(id);
+        if (coordination.hasBookings(id)) throw new ShowTimeAlreadyExistException("Cannot reschedule a showtime with active reservations");
 
-        Movie movie = (showTime.movie() != null && showTime.movie().id() != null)
-                ? movieRepositoryPort.findAuthoritativeById(showTime.movie().id())
-                    .orElseThrow(() -> new MovieNotFoundException("Movie not found with id: " + showTime.movie().id()))
-                : existing.movie();
-
-        CinemaRoom cinemaRoom = (showTime.cinemaRoom() != null && showTime.cinemaRoom().id() != null)
-                ? cinemaRoomRepositoryPort.findById(showTime.cinemaRoom().id())
-                    .orElseThrow(() -> new CinemaRoomNotFoundException("Cinema room not found with id: " + showTime.cinemaRoom().id()))
-                : existing.cinemaRoom();
-
+        UUID movieId = (showTime.movie() != null && showTime.movie().id() != null)
+                ? showTime.movie().id()
+                : existing.movie().id();
+        UUID roomId = (showTime.cinemaRoom() != null && showTime.cinemaRoom().id() != null)
+                ? showTime.cinemaRoom().id()
+                : existing.cinemaRoom().id();
         LocalDateTime startTime = showTime.startTime() != null ? showTime.startTime() : existing.startTime();
+
+        validateFuture(startTime);
+
+        Movie movie = movieRepositoryPort.findAuthoritativeById(movieId)
+                .orElseThrow(() -> new MovieNotFoundException("Movie not found with id: " + movieId));
+        CinemaRoom cinemaRoom = cinemaRoomRepositoryPort.findById(roomId)
+                .orElseThrow(() -> new CinemaRoomNotFoundException("Cinema room not found with id: " + roomId));
+
+        coordination.lockMovie(movieId);
+        coordination.lockRoom(roomId);
+        movie = movieRepositoryPort.findAuthoritativeById(movieId)
+                .orElseThrow(() -> new MovieNotFoundException("Movie not found with id: " + movieId));
+        cinemaRoom = cinemaRoomRepositoryPort.findById(roomId)
+                .orElseThrow(() -> new CinemaRoomNotFoundException("Cinema room not found with id: " + roomId));
+
         LocalDateTime endTime = startTime.plusMinutes(movie.duration());
 
         validateShowTimeOverlap(cinemaRoom.id(), startTime, endTime, id);
 
-        ShowTime resolved = withFormat(showTime, cinemaRoom);
+        ShowTime formatSource = (showTime.format() != null && showTime.format().id() != null) ? showTime : existing;
+        ShowTime resolved = withFormat(formatSource, cinemaRoom);
         ShowTime updatedShowTime = new ShowTime(id, movie, cinemaRoom, startTime, endTime, resolved.format());
         showTimeRepositoryPort.saveShowTime(updatedShowTime);
     }
