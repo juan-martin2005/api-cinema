@@ -30,4 +30,15 @@ public class JdbcCoordination implements CoordinationPort {
     public boolean hasShowTimesForRoom(UUID id) {
         return jdbc.queryForObject("SELECT COUNT(*) FROM show_times WHERE cinema_room_id=?", Long.class, id) > 0;
     }
+
+    public int countActivePendingBookings(UUID userId, UUID showTimeId) {
+        Integer count = jdbc.queryForObject(
+                "SELECT COUNT(*) FROM bookings WHERE user_id=? AND show_time_entity_id=? AND booking_status='PENDING' AND expired_at>?",
+                Integer.class,
+                userId,
+                showTimeId,
+                LocalDateTime.now(clock)
+        );
+        return count == null ? 0 : count;
+    }
 }

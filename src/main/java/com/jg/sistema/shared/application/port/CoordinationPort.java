@@ -8,4 +8,5 @@ public interface CoordinationPort {
     boolean hasBookings(UUID showTime);
     boolean hasFutureShowTimes(UUID movie);
     boolean hasShowTimesForRoom(UUID room);
+    int countActivePendingBookings(UUID userId, UUID showTimeId);
 }

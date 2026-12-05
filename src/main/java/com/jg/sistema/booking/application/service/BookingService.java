@@ -56,6 +56,7 @@ public class BookingService implements CreateBookingUseCase, GetBookingUseCase, 
     private final PaymentOperations payments;
     private final Clock clock;
     @Value("${app.tax-rate:0.18}") private BigDecimal taxRate;
+    @Value("${app.max-pending-bookings-per-showtime:2}") private int maxPendingBookingsPerShowtime;
 
 
     @Transactional(readOnly = true)
@@ -109,6 +110,10 @@ public class BookingService implements CreateBookingUseCase, GetBookingUseCase, 
 
         if (!conflictLabels.isEmpty()) {
             throw new SeatAlreadyBookedException("Seat(s) " + conflictLabels + " are already booked for this showtime");
+        }
+
+        if (coordination.countActivePendingBookings(userId, showTimeId) >= maxPendingBookingsPerShowtime) {
+            throw new InvalidBookingException("Maximum number of active pending bookings reached for this showtime");
         }
 
         TicketPricing pricing = determineTicketPricing(showTime);

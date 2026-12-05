@@ -9,6 +9,7 @@ import com.jg.sistema.auth.domain.exception.VerifyCodeException;
 import com.jg.sistema.auth.infrastructure.config.JwtAuthenticationFilter;
 import com.jg.sistema.auth.infrastructure.security.JwtService;
 import com.jg.sistema.booking.application.service.BookingService;
+import com.jg.sistema.booking.domain.exception.InvalidBookingException;
 import com.jg.sistema.booking.domain.model.*;
 import com.jg.sistema.payments.application.PaymentService;
 import com.jg.sistema.payments.application.port.PaymentGateway;
@@ -289,5 +290,14 @@ class BookingPaymentTests {
         signIn();
         assertThrows(PasswordArgumentException.class,
                 ()->users.changePassword(new ChangePasswordCommand("anypass1","NewPass123","NewPass123")));
+    }
+
+    @Test void pendingBookingLimitPerUserAndShowtime() {
+        UUID s2=UUID.randomUUID();UUID s3=UUID.randomUUID();
+        jdbc.update("INSERT INTO seats(id,\"row\",number,pos_x,pos_y,room_id) VALUES (?,'A',2,1,0,?)",s2,room);
+        jdbc.update("INSERT INTO seats(id,\"row\",number,pos_x,pos_y,room_id) VALUES (?,'A',3,2,0,?)",s3,room);
+        assertEquals(BookingStatus.PENDING,bookings.createBooking(show,List.of(seat)).bookingStatus());
+        assertEquals(BookingStatus.PENDING,bookings.createBooking(show,List.of(s2)).bookingStatus());
+        assertThrows(InvalidBookingException.class,()->bookings.createBooking(show,List.of(s3)));
     }
 }
