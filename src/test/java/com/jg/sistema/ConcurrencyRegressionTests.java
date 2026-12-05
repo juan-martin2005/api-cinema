@@ -9,6 +9,7 @@ import com.jg.sistema.booking.domain.model.BookingStatus;
 import com.jg.sistema.booking.domain.model.PaymentStatus;
 import com.jg.sistema.payments.application.PaymentService;
 import com.jg.sistema.payments.application.port.PaymentGateway;
+import com.jg.sistema.user.application.command.ChangePasswordCommand;
 import com.jg.sistema.user.application.service.UserService;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -46,6 +47,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -243,5 +245,48 @@ class ConcurrencyRegressionTests {
         var row = jdbc.queryForMap("SELECT booking_status, payment_status FROM bookings WHERE id=?", b.id());
         assertEquals("CANCELLED", row.get("booking_status"));
         assertEquals("REFUND_PENDING", row.get("payment_status"));
+    }
+
+    @Test
+    void deactivationIsNotUndoneByConcurrentPasswordChange() throws Exception {
+        jdbc.update("UPDATE users SET password=?, is_active=TRUE, session_version=0 WHERE id=?",
+                encryptionPort.encode("OldPass123!"), user);
+
+        TransactionTemplate tx = new TransactionTemplate(txManager);
+        CountDownLatch deactivatedBeforeCommit = new CountDownLatch(1);
+        CountDownLatch changeStarted = new CountDownLatch(1);
+
+        try (ExecutorService executor = Executors.newSingleThreadExecutor()) {
+            Future<Void> future = executor.submit(() -> {
+                signIn();
+                try {
+                    assertTrue(deactivatedBeforeCommit.await(5, TimeUnit.SECONDS));
+                    changeStarted.countDown();
+                    users.changePassword(new ChangePasswordCommand("OldPass123!", "NewPass123!", "NewPass123!"));
+                    return null;
+                } finally {
+                    clear();
+                }
+            });
+
+            tx.executeWithoutResult(status -> {
+                users.toggleUserStatus(user);
+                deactivatedBeforeCommit.countDown();
+                try {
+                    assertTrue(changeStarted.await(5, TimeUnit.SECONDS));
+                    Thread.sleep(350);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    throw new IllegalStateException(e);
+                }
+            });
+
+            future.get(15, TimeUnit.SECONDS);
+        }
+
+        var row = jdbc.queryForMap("SELECT is_active, session_version, password FROM users WHERE id=?", user);
+        assertFalse((Boolean) row.get("is_active"));
+        assertEquals(2L, ((Number) row.get("session_version")).longValue());
+        assertTrue(encryptionPort.matches("NewPass123!", (String) row.get("password")));
     }
 }

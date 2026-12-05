@@ -10,6 +10,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDateTime;
 import java.util.*;
 import java.util.stream.Collectors;
 
@@ -42,6 +43,16 @@ public class JpaUserRepository implements UserRepositoryPort {
     }
 
     @Override
+    @Transactional
+    public Optional<User> findByIdForUpdate(UUID id) {
+        if (jdbc.queryForList("SELECT id FROM users WHERE id=? FOR UPDATE", id).isEmpty()) {
+            return Optional.empty();
+        }
+        return userRepository.findById(id)
+                .map(UserMapper::mapToDomain);
+    }
+
+    @Override
     public Optional<User> findByEmail(String email) {
         return userRepository.findByEmail(email.strip().toLowerCase(Locale.ROOT)).map(UserMapper::mapToDomain);
     }
@@ -56,8 +67,25 @@ public class JpaUserRepository implements UserRepositoryPort {
     public void save(User user) {
         UserEntity userEntity = UserMapper.mapToEntity(user);
         userEntity.setEmail(userEntity.getEmail().strip().toLowerCase(Locale.ROOT));
-        if (user.id() != null) userEntity.setSessionVersion(sessionVersion(user.email()));
+        if (user.id() != null) {
+            var versions = jdbc.queryForList("SELECT session_version FROM users WHERE id=? FOR UPDATE", Long.class, user.id());
+            if (!versions.isEmpty() && versions.getFirst() != null) {
+                userEntity.setSessionVersion(versions.getFirst());
+            }
+        }
         userRepository.saveAndFlush(userEntity);
+    }
+
+    @Override
+    @Transactional
+    public void updateStatus(UUID id, boolean isActive, LocalDateTime updatedAt) {
+        userRepository.updateStatus(id, isActive, updatedAt);
+    }
+
+    @Override
+    @Transactional
+    public void updatePassword(UUID id, String password, LocalDateTime updatedAt) {
+        userRepository.updatePassword(id, password, updatedAt);
     }
 
 }

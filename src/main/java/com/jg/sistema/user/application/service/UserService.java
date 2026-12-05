@@ -136,10 +136,10 @@ public class UserService implements GetUserUseCase, CreateUserUseCase, RegisterU
     @Override
     @Transactional
     public void toggleUserStatus(UUID id) {
-        User user = userRepository.findById(id).orElseThrow(() -> new UserNotFoundException("User not found with id: " + id));
+        User user = userRepository.findByIdForUpdate(id).orElseThrow(() -> new UserNotFoundException("User not found with id: " + id));
         LocalDateTime now = LocalDateTime.now(clock);
         User updatedUser = Boolean.TRUE.equals(user.isActive()) ? user.deactivate(now) : user.activate(now);
-        userRepository.save(updatedUser);
+        userRepository.updateStatus(id, Boolean.TRUE.equals(updatedUser.isActive()), updatedUser.updatedAt());
         userRepository.revokeSessions(id);
     }
 
@@ -150,7 +150,7 @@ public class UserService implements GetUserUseCase, CreateUserUseCase, RegisterU
         if (id == null) {
             throw new UserNotFoundException("User is not authenticated");
         }
-        User user = userRepository.findById(id).orElseThrow(() -> new UserNotFoundException("User not found with id: " + id));
+        User user = userRepository.findByIdForUpdate(id).orElseThrow(() -> new UserNotFoundException("User not found with id: " + id));
         String newPassword = changePassword.newPassword();
 
         if (user.password() == null || user.password().isBlank()) {
@@ -171,9 +171,8 @@ public class UserService implements GetUserUseCase, CreateUserUseCase, RegisterU
         }
 
         String encodedPassword = encryptionPort.encode(newPassword);
-        userRepository.save(
-                user.changePassword(encodedPassword, LocalDateTime.now(clock))
-        );
+        User updatedUser = user.changePassword(encodedPassword, LocalDateTime.now(clock));
+        userRepository.updatePassword(id, updatedUser.password(), updatedUser.updatedAt());
         userRepository.revokeSessions(id);
     }
 
