@@ -15,7 +15,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 @Tag(name = "Email Verification", description = "Endpoints for email verification and resending verification codes")
 public interface ApiEmailDoc {
     @Operation(summary = "Email verification", description = "Verify email with the code sent to the user's email address",
-            parameters = {@Parameter(in = ParameterIn.PATH, name = "email"), @Parameter(in = ParameterIn.PATH, name = "code")},
+            parameters = {@Parameter(in = ParameterIn.QUERY, name = "email"), @Parameter(in = ParameterIn.QUERY, name = "code")},
             responses = {
                     @ApiResponse(responseCode = "200", description = "Email successfully verified",
                             content = @Content(mediaType = "application/json",
@@ -27,7 +27,7 @@ public interface ApiEmailDoc {
     ResponseEntity<?> verifyEmail(String email, String code);
 
     @Operation(summary = "Resend code", description = "Resend the email  verification code to the user's email",
-            parameters = {@Parameter(in = ParameterIn.PATH, name = "email")},
+            parameters = {@Parameter(in = ParameterIn.QUERY, name = "email")},
             responses = {
                     @ApiResponse(responseCode = "200", description = "The verification code has been resent to the user's email",
                             content = @Content(mediaType = "application/json",

@@ -6,6 +6,7 @@ import com.jg.sistema.cinema_room.infrastructure.controller.dto.CinemaRoomUpdate
 import com.jg.sistema.shared.infrastructure.controller.advice.ErrorResponse;
 import com.jg.sistema.shared.infrastructure.controller.dto.ApiResponseDTO;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.media.ArraySchema;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
@@ -24,19 +25,16 @@ public interface ApiCinemaRoomDoc {
             responses = {
                     @ApiResponse(responseCode = "200", description = "Successful",
                             content = @Content(mediaType = "application/json",
-                                    schema = @Schema(implementation = ApiResponseDTO.class))),
-                    @ApiResponse(responseCode = "401", description = "Unauthorized - User not authenticated or does not have permission",
-                            content = @Content(mediaType = "application/json",
-                                    schema = @Schema(implementation = ErrorResponse.class)))
+                                    array = @ArraySchema(schema = @Schema(implementation = CinemaRoomResponseDto.class))))
             })
     List<CinemaRoomResponseDto> getCinemaRooms(UUID cinemaId);
 
-    @Operation(summary = "Get cinema rooms by id", description = "Get cinema room details by id, only accessible by admin users",
+    @Operation(summary = "Get cinema rooms by id", description = "Get cinema room details by id",
             responses = {
                     @ApiResponse(responseCode = "200", description = "Successful",
                             content = @Content(mediaType = "application/json",
-                                    schema = @Schema(implementation = ApiResponseDTO.class))),
-                    @ApiResponse(responseCode = "401", description = "Unauthorized - User not authenticated or does not have permission",
+                                    schema = @Schema(implementation = CinemaRoomResponseDto.class))),
+                    @ApiResponse(responseCode = "404", description = "Not found - Cinema Room not found",
                             content = @Content(mediaType = "application/json",
                                     schema = @Schema(implementation = ErrorResponse.class)))
             })

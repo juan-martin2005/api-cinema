@@ -6,6 +6,7 @@ import com.jg.sistema.user.infrastructure.controller.dto.ChangeUserPasswordDto;
 import com.jg.sistema.user.infrastructure.controller.dto.UserAdminRequestDTO;
 import com.jg.sistema.user.infrastructure.controller.dto.UserResponseDTO;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.media.ArraySchema;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
@@ -19,14 +20,11 @@ import java.util.UUID;
 @Tag(name = "User Management", description = "Endpoints for managing users in the system")
 @SecurityRequirement(name = "bearerAuth")
 public interface ApiUserDoc {
-    @Operation(summary = "Get all user", description = "Get all the system user details, only accessible by admin users",
+    @Operation(summary = "Get all users", description = "Get all the system user details, only accessible by admin users",
             responses = {
                     @ApiResponse(responseCode = "200", description = "Successful",
                             content = @Content(mediaType = "application/json",
-                                    schema = @Schema(implementation = ApiResponseDTO.class))),
-                    @ApiResponse(responseCode = "400", description = "Bad request - User not found",
-                            content = @Content(mediaType = "application/json",
-                                    schema = @Schema(implementation = ErrorResponse.class))),
+                                    array = @ArraySchema(schema = @Schema(implementation = UserResponseDTO.class)))),
                     @ApiResponse(responseCode = "401", description = "Unauthorized - User not authenticated or does not have permission",
                             content = @Content(mediaType = "application/json",
                                     schema = @Schema(implementation = ErrorResponse.class)))
@@ -48,8 +46,8 @@ public interface ApiUserDoc {
             responses = {
                     @ApiResponse(responseCode = "200", description = "Successful",
                             content = @Content(mediaType = "application/json",
-                                    schema = @Schema(implementation = ApiResponseDTO.class))),
-                    @ApiResponse(responseCode = "400", description = "Bad request - User not found",
+                                    schema = @Schema(implementation = UserResponseDTO.class))),
+                    @ApiResponse(responseCode = "404", description = "Not found - User not found",
                             content = @Content(mediaType = "application/json",
                                     schema = @Schema(implementation = ErrorResponse.class))),
                     @ApiResponse(responseCode = "401", description = "Unauthorized - User not authenticated or does not have permission",

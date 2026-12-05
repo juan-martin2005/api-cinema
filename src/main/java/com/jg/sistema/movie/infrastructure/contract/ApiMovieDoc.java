@@ -24,26 +24,20 @@ import java.util.UUID;
 @SecurityRequirement(name = "bearerAuth")
 public interface ApiMovieDoc {
 
-    @Operation(summary = "Get all movies", description = "Get all the system movie details, only accessible by admin users",
+    @Operation(summary = "Get all movies", description = "Get paginated list of movies with optional title and genre filters",
             responses = {
                     @ApiResponse(responseCode = "200", description = "Successful",
                             content = @Content(mediaType = "application/json",
-                                    schema = @Schema(implementation = ApiResponseDTO.class))),
-                    @ApiResponse(responseCode = "401", description = "Unauthorized - User not authenticated or does not have permission",
-                            content = @Content(mediaType = "application/json",
-                                    schema = @Schema(implementation = ErrorResponse.class)))
+                                    schema = @Schema(implementation = PagedModel.class)))
             })
     PagedModel<MovieResponseDto> getAllMovies(Pageable pageable, String title, String genre);
 
-    @Operation(summary = "Get movie by id", description = "Get movie details by their unique identifier, only accessible by admin users",
+    @Operation(summary = "Get movie by id", description = "Get movie details and upcoming showtimes by unique identifier",
             responses = {
                     @ApiResponse(responseCode = "200", description = "Successful",
                             content = @Content(mediaType = "application/json",
-                                    schema = @Schema(implementation = ApiResponseDTO.class))),
-                    @ApiResponse(responseCode = "400", description = "Bad request - Movie not found",
-                            content = @Content(mediaType = "application/json",
-                                    schema = @Schema(implementation = ErrorResponse.class))),
-                    @ApiResponse(responseCode = "401", description = "Unauthorized - User not authenticated or does not have permission",
+                                    schema = @Schema(implementation = MovieResponseDto.class))),
+                    @ApiResponse(responseCode = "404", description = "Not found - Movie not found",
                             content = @Content(mediaType = "application/json",
                                     schema = @Schema(implementation = ErrorResponse.class)))
             })
