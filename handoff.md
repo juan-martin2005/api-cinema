@@ -3,16 +3,19 @@
 ## Resumen
 - Se auditó el proyecto completo y se corrigió en 4 olas. Los cambios los implementaron workers de Orca (Antigravity, modelo Orchestrator Neon); Claude revisó cada diff antes de integrarlo.
 - Hay 50 commits en `main` desde `e11254e`, el estado anterior a la auditoría.
-- **Nada está publicado:** no se hizo push.
+- Publicado en `origin/main` el 2026-12-07, con autorización del usuario.
 - Respaldo del estado previo: `refs/backup/pre-T0`.
 - Los commits siguen Conventional Commits. La skill está en `~/.claude/skills/conventional-commit` y `~/.gemini/skills/conventional-commit`.
 - Para ver toda la historia: `git log --oneline e11254e..HEAD`.
 
 ## Estado de las pruebas
 - Resultado de `./mvnw -B verify` en el `main` final: **BUILD SUCCESS**. Hay 101 pruebas: 71 pasan y las 30 de PostgreSQL se omiten.
-- Esas 30 pruebas (`PostgresBookingTests`, con Testcontainers) **no se han ejecutado nunca en esta máquina** porque no hay Docker.
-- Tampoco se probaron contra PostgreSQL real las migraciones nuevas `V1002__payment_reconcile_backoff.sql` y `V1003__performance_indexes.sql`.
-- **Antes de desplegar:** instala Docker Desktop y vuelve a ejecutar `./mvnw -B verify`. La CI ahora falla si esa suite se omite (commit `e1cdc18`).
+- En Windows sin Docker, esas 30 pruebas (`PostgresBookingTests`, con Testcontainers) se omiten.
+- El 2026-12-07 se ejecutó la suite completa en WSL Ubuntu con Docker: **101 pruebas, 0 fallos, 0 omitidas, BUILD SUCCESS**. Incluye las migraciones V1002 y V1003 aplicadas en un PostgreSQL real.
+- Cómo se ejecutó:
+  - como root de WSL, porque el usuario `martin` no está en el grupo `docker`;
+  - con Maven dentro de `maven:3.9-eclipse-temurin-21`, con `--network host` y el socket de Docker montado.
+- La CI falla si esa suite se omite (commit `e1cdc18`).
 
 ## Qué se corrigió
 | Ola | Hallazgo | Commits |
@@ -44,7 +47,6 @@
 ## Decisiones pendientes
 - **`GET /api/formats` es público.** Lo abrió el commit `7d60bb3`, que contradice la decisión anterior D-12. Hay que confirmar si debe seguir así.
 - **N6:** los usuarios que entran con OAuth (Google o Facebook) no tienen contraseña ni forma de crear una. Es una decisión de producto.
-- **Push a GitHub:** requiere tu autorización y la cuenta `juan-martin2005`.
 
 ## Pendiente técnico (no se hizo)
 - `GlobalExceptionHandler` convierte cualquier `IllegalArgumentException` en 400. Solo depende de ello `BookingController.java:62` (límites de page/size). Conviene migrar ese caso a validación y después quitar el mapeo global.
@@ -61,8 +63,9 @@
 
 ## Verificación recomendada al retomar
 ```
-docker version                 # instalar Docker Desktop si falla
-./mvnw -B verify               # las 30 pruebas de PostgreSQL deben ejecutarse, no omitirse
+wsl -d Ubuntu -u root -- docker run --rm --network host \
+  -v /var/run/docker.sock:/var/run/docker.sock -v <clon>:/w -v sistema-m2:/root/.m2 -w /w \
+  maven:3.9-eclipse-temurin-21 ./mvnw -B verify   # las 30 pruebas de PostgreSQL deben ejecutarse, no omitirse
 git log --oneline e11254e..HEAD
 ```
 
