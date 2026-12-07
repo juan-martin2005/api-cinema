@@ -58,7 +58,6 @@
   - medición real de N+1 con datos de volumen;
   - pruebas de perfiles y un snapshot de OpenAPI.
 - Restos en el repositorio:
-  - la carpeta `plan/` contiene ficheros de sondas sin versionar (`*.jsh`, `*.log`, `orca-delivery-final.json`). Bórralos o añádelos a `.gitignore`.
   - Las ramas `juan-martin2005/w1-*` … `w4-*` ya están integradas y se pueden borrar con `git branch -d`, igual que los worktrees en `C:/Users/marti/orca/workspaces/sistema/`.
 
 ## Verificación recomendada al retomar
