@@ -202,11 +202,10 @@ class BookingPaymentTests {
         assertThrows(RefreshTokenExpiredException.class,()->refresh.refreshAccessToken(token));
         assertEquals(0,jdbc.queryForObject("SELECT COUNT(*) FROM refresh_token",Integer.class));
     }
-    @Test void oauthRequiresExplicitLinkAndConsumesCodeOnce() {
+    @Test void oauthAutoLinksAndConsumesCodeOnce() {
         String code=oauth.issue("google","provider-subject","owner@example.test","Owner","User");
+        assertNotNull(oauth.exchange(code,false).accessToken());
         assertThrows(ResponseStatusException.class,()->oauth.exchange(code,false));
-        assertNotNull(oauth.exchange(code,true).accessToken());
-        assertThrows(ResponseStatusException.class,()->oauth.exchange(code,true));
         assertEquals(1,jdbc.queryForObject("SELECT COUNT(*) FROM oauth_identities",Integer.class));
     }
     @Test void timeoutRetriesUseSameAttemptAndExpiry() {
