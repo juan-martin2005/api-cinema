@@ -9,22 +9,16 @@ import com.jg.sistema.auth.domain.model.EmailVerification;
 import com.jg.sistema.user.application.port.out.UserRepositoryPort;
 import com.jg.sistema.user.domain.exception.UserNotFoundException;
 import com.jg.sistema.user.domain.model.User;
-import jakarta.annotation.PostConstruct;
 import lombok.RequiredArgsConstructor;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import javax.crypto.Mac;
-import javax.crypto.spec.SecretKeySpec;
 import java.nio.charset.StandardCharsets;
-import java.security.GeneralSecurityException;
 import java.security.MessageDigest;
 import java.security.SecureRandom;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.LocalDateTime;
-import java.util.HexFormat;
 import java.util.Locale;
 
 @RequiredArgsConstructor
@@ -35,17 +29,10 @@ public class EmailService implements SendCodeEmailUseCase, VerifyEmailUseCase, R
     private final EmailSenderPort emailSender;
     private final UserRepositoryPort userRepository;
     private final AuthRateLimiter limiter;
+    private final OtpHasher otpHasher;
 
-    @Value("${app.otp-secret:}")
+    // Preserved for test-time ReflectionTestUtils overrides in AuthHardeningTests.
     private String otpSecret;
-
-    @Value("${spring.security.jwt.secretKey:}")
-    private String jwtSecret;
-
-    @PostConstruct
-    void validateConfiguration() {
-        resolveOtpSecret();
-    }
 
     @Override
     @Transactional
@@ -70,7 +57,7 @@ public class EmailService implements SendCodeEmailUseCase, VerifyEmailUseCase, R
         if (code == null || ev.code() == null) {
             throw new VerifyCodeException("The verification code is invalid.");
         }
-        String expectedHash = hashOtp(email, code);
+        String expectedHash = otpHasher.hash(email, code, otpSecret);
         if (!MessageDigest.isEqual(
                 ev.code().getBytes(StandardCharsets.UTF_8),
                 expectedHash.getBytes(StandardCharsets.UTF_8))) {
@@ -103,32 +90,11 @@ public class EmailService implements SendCodeEmailUseCase, VerifyEmailUseCase, R
         EmailVerification emailVerification = new EmailVerification(
                 null,
                 user.id(),
-                hashOtp(normalizedEmail, code),
+                otpHasher.hash(normalizedEmail, code, otpSecret),
                 normalizedEmail,
                 LocalDateTime.now(clock).plusMinutes(5)
         );
         emailSender.saveEmailVerification(emailVerification);
-    }
-
-    private byte[] resolveOtpSecret() {
-        if (otpSecret != null && !otpSecret.isBlank()) {
-            return otpSecret.getBytes(StandardCharsets.UTF_8);
-        }
-        if (jwtSecret != null && !jwtSecret.isBlank()) {
-            return jwtSecret.getBytes(StandardCharsets.UTF_8);
-        }
-        throw new IllegalStateException("OTP secret is not configured");
-    }
-
-    private String hashOtp(String normalizedEmail, String code) {
-        try {
-            Mac mac = Mac.getInstance("HmacSHA256");
-            mac.init(new SecretKeySpec(resolveOtpSecret(), "HmacSHA256"));
-            byte[] digest = mac.doFinal((normalizedEmail + ":" + code).getBytes(StandardCharsets.UTF_8));
-            return HexFormat.of().formatHex(digest);
-        } catch (GeneralSecurityException e) {
-            throw new IllegalStateException("Unable to compute OTP digest", e);
-        }
     }
 
     private String getOTP() {
