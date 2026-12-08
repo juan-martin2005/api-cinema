@@ -256,11 +256,23 @@ class BookingPaymentTests {
                 .andExpect(MockMvcResultMatchers.status().isBadRequest());
     }
 
-    @Test void publicFormatsAndAnonymousWriteReturns401() throws Exception {
+    @Test void formatsRequireAuthentication() throws Exception {
         clear();
         mvc.perform(MockMvcRequestBuilders.get("/api/formats"))
+                .andExpect(MockMvcResultMatchers.status().isUnauthorized())
+                .andExpect(MockMvcResultMatchers.jsonPath("$.error").value("Unauthorized"))
+                .andExpect(MockMvcResultMatchers.jsonPath("$.message").value("Invalid or missing authentication token"))
+                .andExpect(MockMvcResultMatchers.jsonPath("$.status").value(401));
+        UUID viewerId=UUID.randomUUID();
+        jdbc.update("INSERT INTO users(id,email,is_active,is_verified) VALUES (?,'viewer@example.test',TRUE,TRUE)",viewerId);
+        jdbc.update("INSERT INTO user_roles(user_id,role_id) SELECT ?,id FROM roles WHERE name='USER'",viewerId);
+        String viewerToken=jwt.generateToken("viewer@example.test");
+        mvc.perform(MockMvcRequestBuilders.get("/api/formats")
+                        .header("Authorization","Bearer "+viewerToken))
                 .andExpect(MockMvcResultMatchers.status().isOk())
                 .andExpect(MockMvcResultMatchers.jsonPath("$[0].name").value("2D"));
+        mvc.perform(MockMvcRequestBuilders.get("/api/cinemas"))
+                .andExpect(MockMvcResultMatchers.status().isOk());
         mvc.perform(MockMvcRequestBuilders.post("/api/cinemas")
                 .contentType("application/json").content("{\"name\":\"X\",\"address\":\"A\",\"city\":\"Lima\",\"roomQuantity\":1}"))
                 .andExpect(MockMvcResultMatchers.status().isUnauthorized())

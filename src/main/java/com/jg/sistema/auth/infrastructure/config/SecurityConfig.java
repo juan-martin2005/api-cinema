@@ -51,7 +51,6 @@ public class SecurityConfig {
                                 "/api/movies/**",
                                 "/api/seats/**",
                                 "/api/cinema-rooms/**",
-                                "/api/formats/**",
                                 "/api/bookings/showtime/**"
                         ).permitAll()
                         .anyRequest().authenticated())

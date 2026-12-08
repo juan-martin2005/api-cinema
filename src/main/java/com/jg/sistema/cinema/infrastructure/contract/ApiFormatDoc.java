@@ -9,6 +9,7 @@ import io.swagger.v3.oas.annotations.media.ArraySchema;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import org.springframework.http.ResponseEntity;
 
@@ -17,19 +18,27 @@ import java.util.List;
 @Tag(name = "Formats", description = "Endpoints for managing movie/cinema formats (2D, 3D, IMAX, etc.) and prices")
 public interface ApiFormatDoc {
 
+    @SecurityRequirement(name = "bearerAuth")
     @Operation(summary = "Get all formats", description = "Retrieve a list of all available formats and their base prices",
             responses = {
                     @ApiResponse(responseCode = "200", description = "List of formats retrieved successfully",
                             content = @Content(mediaType = "application/json",
-                                    array = @ArraySchema(schema = @Schema(implementation = FormatResponseDto.class))))
+                                    array = @ArraySchema(schema = @Schema(implementation = FormatResponseDto.class)))),
+                    @ApiResponse(responseCode = "401", description = "Unauthorized - User not authenticated",
+                            content = @Content(mediaType = "application/json",
+                                    schema = @Schema(implementation = ErrorResponse.class)))
             })
     List<FormatResponseDto> getAllFormats();
 
+    @SecurityRequirement(name = "bearerAuth")
     @Operation(summary = "Get format by ID", description = "Retrieve format details by its ID",
             responses = {
                     @ApiResponse(responseCode = "200", description = "Format found",
                             content = @Content(mediaType = "application/json",
                                     schema = @Schema(implementation = FormatResponseDto.class))),
+                    @ApiResponse(responseCode = "401", description = "Unauthorized - User not authenticated",
+                            content = @Content(mediaType = "application/json",
+                                    schema = @Schema(implementation = ErrorResponse.class))),
                     @ApiResponse(responseCode = "404", description = "Format not found",
                             content = @Content(mediaType = "application/json",
                                     schema = @Schema(implementation = ErrorResponse.class)))
