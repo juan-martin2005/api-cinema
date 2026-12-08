@@ -3,6 +3,7 @@ package com.jg.sistema.user.infrastructure.contract;
 import com.jg.sistema.shared.infrastructure.controller.advice.ErrorResponse;
 import com.jg.sistema.shared.infrastructure.controller.dto.ApiResponseDTO;
 import com.jg.sistema.user.infrastructure.controller.dto.ChangeUserPasswordDto;
+import com.jg.sistema.user.infrastructure.controller.dto.SetupPasswordDto;
 import com.jg.sistema.user.infrastructure.controller.dto.UserAdminRequestDTO;
 import com.jg.sistema.user.infrastructure.controller.dto.UserResponseDTO;
 import io.swagger.v3.oas.annotations.Operation;
@@ -121,4 +122,42 @@ public interface ApiUserDoc {
                                     schema = @Schema(implementation = ErrorResponse.class)))
             })
     ResponseEntity<?> changeUserPassword(ChangeUserPasswordDto changePassword);
+
+    @Operation(summary = "Request password setup code", description = "Send a 6-digit email verification code to set an initial local password for an OAuth-only account",
+            responses = {
+                    @ApiResponse(responseCode = "202", description = "Password setup code sent",
+                            content = @Content(mediaType = "application/json",
+                                    schema = @Schema(implementation = ApiResponseDTO.class))),
+                    @ApiResponse(responseCode = "401", description = "Unauthorized - User not authenticated",
+                            content = @Content(mediaType = "application/json",
+                                    schema = @Schema(implementation = ErrorResponse.class))),
+                    @ApiResponse(responseCode = "404", description = "Not found - User not found",
+                            content = @Content(mediaType = "application/json",
+                                    schema = @Schema(implementation = ErrorResponse.class))),
+                    @ApiResponse(responseCode = "409", description = "Conflict - Account already has a password",
+                            content = @Content(mediaType = "application/json",
+                                    schema = @Schema(implementation = ErrorResponse.class))),
+                    @ApiResponse(responseCode = "429", description = "Too many requests - Rate limit exceeded",
+                            content = @Content(mediaType = "application/json",
+                                    schema = @Schema(implementation = ErrorResponse.class)))
+            })
+    ResponseEntity<?> requestPasswordSetupCode();
+
+    @Operation(summary = "Set initial password", description = "Set a local password for an OAuth-only account using the email setup code",
+            responses = {
+                    @ApiResponse(responseCode = "204", description = "Password set successfully"),
+                    @ApiResponse(responseCode = "400", description = "Bad request - Invalid or expired code, or invalid password",
+                            content = @Content(mediaType = "application/json",
+                                    schema = @Schema(implementation = ErrorResponse.class))),
+                    @ApiResponse(responseCode = "401", description = "Unauthorized - User not authenticated",
+                            content = @Content(mediaType = "application/json",
+                                    schema = @Schema(implementation = ErrorResponse.class))),
+                    @ApiResponse(responseCode = "404", description = "Not found - User not found",
+                            content = @Content(mediaType = "application/json",
+                                    schema = @Schema(implementation = ErrorResponse.class))),
+                    @ApiResponse(responseCode = "409", description = "Conflict - Account already has a password",
+                            content = @Content(mediaType = "application/json",
+                                    schema = @Schema(implementation = ErrorResponse.class)))
+            })
+    ResponseEntity<?> setupPassword(SetupPasswordDto setupPassword);
 }

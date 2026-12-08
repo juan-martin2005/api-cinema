@@ -26,6 +26,7 @@ import com.jg.sistema.shared.domain.exception.ResourceNotFoundException;
 import com.jg.sistema.show_time.domain.exception.InvalidTimeException;
 import com.jg.sistema.show_time.domain.exception.ShowTimeAlreadyExistException;
 import com.jg.sistema.show_time.domain.exception.ShowTimeNotFoundException;
+import com.jg.sistema.user.domain.exception.PasswordAlreadySetException;
 import com.jg.sistema.user.domain.exception.PasswordArgumentException;
 import com.jg.sistema.user.domain.exception.RolNotFoundException;
 import com.jg.sistema.user.domain.exception.UserNotFoundException;
@@ -258,6 +259,16 @@ public class GlobalExceptionHandler {
                 400
         );
         return ResponseEntity.status(400).body(errorResponse);
+    }
+
+    @ExceptionHandler(PasswordAlreadySetException.class)
+    public ResponseEntity<?> handlePasswordAlreadySetException(PasswordAlreadySetException ex) {
+        ErrorResponse errorResponse = new ErrorResponse(
+                "Password Already Set",
+                ex.getMessage(),
+                409
+        );
+        return ResponseEntity.status(409).body(errorResponse);
     }
 
     @ExceptionHandler({InvalidTypeFileException.class, EmptyFileException.class})

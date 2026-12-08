@@ -17,7 +17,6 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.LocalDateTime;
 import java.util.List;
@@ -66,7 +65,7 @@ public class UserService implements GetUserUseCase, CreateUserUseCase, RegisterU
     @Override
     @Transactional
     public void createUser(User user) {
-        validatePassword(user.password());
+        PasswordPolicy.validate(user.password());
         String password = encryptionPort.encode(user.password());
         userRepository.findByEmail(user.email()).ifPresent(existingUser -> {
             throw new EmailAlreadyExistsException("Email is already in use");
@@ -91,7 +90,7 @@ public class UserService implements GetUserUseCase, CreateUserUseCase, RegisterU
     @Override
     @Transactional
     public void registerUser(User user) {
-        validatePassword(user.password());
+        PasswordPolicy.validate(user.password());
         String password = encryptionPort.encode(user.password());
         userRepository.findByEmail(user.email()).ifPresent(existingUser -> {
             throw new EmailAlreadyExistsException("Email is already in use");
@@ -154,14 +153,16 @@ public class UserService implements GetUserUseCase, CreateUserUseCase, RegisterU
         String newPassword = changePassword.newPassword();
 
         if (user.password() == null || user.password().isBlank()) {
-            throw new PasswordArgumentException("This account uses external OAuth sign-in and does not have a local password");
+            throw new PasswordArgumentException(
+                    "This account uses external OAuth sign-in and does not have a local password; request a setup code via POST /api/user/me/password/setup-code"
+            );
         }
 
         if (!encryptionPort.matches(changePassword.currentPassword(), user.password())) {
             throw new InvalidCredentialException("Current password is incorrect");
         }
 
-        validatePassword(newPassword);
+        PasswordPolicy.validate(newPassword);
 
         if(!newPassword.equals(changePassword.confirmNewPassword())) {
             throw new PasswordArgumentException("New password and confirm new password do not match");
@@ -174,13 +175,6 @@ public class UserService implements GetUserUseCase, CreateUserUseCase, RegisterU
         User updatedUser = user.changePassword(encodedPassword, LocalDateTime.now(clock));
         userRepository.updatePassword(id, updatedUser.password(), updatedUser.updatedAt());
         userRepository.revokeSessions(id);
-    }
-
-    private void validatePassword(String password) {
-        if (password == null || password.isBlank() || password.length() < 8 || password.length() > 72
-                || password.getBytes(StandardCharsets.UTF_8).length > 72) {
-            throw new PasswordArgumentException("Password must be between 8 and 72 characters and maximum 72 bytes in UTF-8");
-        }
     }
 
 }
