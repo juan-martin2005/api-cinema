@@ -9,9 +9,9 @@
 - Para ver toda la historia: `git log --oneline e11254e..HEAD`.
 
 ## Estado de las pruebas
-- Resultado de `./mvnw -B verify` en el `main` final: **BUILD SUCCESS**. Hay 101 pruebas: 71 pasan y las 30 de PostgreSQL se omiten.
+- Resultado de `./mvnw -B verify` en el `main` final (tras la ola 5): **BUILD SUCCESS**. Hay 115 pruebas: en Windows sin Docker pasan 85 y se omiten las 30 de PostgreSQL.
 - En Windows sin Docker, esas 30 pruebas (`PostgresBookingTests`, con Testcontainers) se omiten.
-- El 2026-12-07 se ejecutó la suite completa en WSL Ubuntu con Docker: **101 pruebas, 0 fallos, 0 omitidas, BUILD SUCCESS**. Incluye las migraciones V1002 y V1003 aplicadas en un PostgreSQL real.
+- El 2026-12-07 se ejecutó la suite completa en WSL Ubuntu con Docker: **115 pruebas, 0 fallos, 0 omitidas, BUILD SUCCESS**. Incluye las migraciones V1002, V1003 y V1004 aplicadas en un PostgreSQL real.
 - Cómo se ejecutó:
   - como root de WSL, porque el usuario `martin` no está en el grupo `docker`;
   - con Maven dentro de `maven:3.9-eclipse-temurin-21`, con `--network host` y el socket de Docker montado.
@@ -36,17 +36,22 @@
 | 4 | A07: `GET /api/show-times/paginated` y `GET /api/bookings/my-bookings/paginated`; los endpoints antiguos quedan `@Deprecated` | `0509747` `45ba7af` |
 | 4 | A04: compensación en Cloudinary (borra el póster huérfano; el reemplazado se borra después del commit) | `dbca92a` |
 | 4 | A02: pagos en arquitectura hexagonal (puerto y adaptador JDBC, scheduler en infraestructura, excepciones de dominio) sin cambio de comportamiento | `4a8d845` `c1d4595` `6743e0e` |
+| 5 | `GET /api/formats` exige sesión (decisión del usuario) | `19b6df1` |
+| 5 | Vinculación automática en `oauth_identities` cuando el proveedor entrega un correo verificado que ya tiene cuenta: un mismo correo puede entrar por Google y por Facebook. Si la cuenta local no estaba verificada, se borra su contraseña y se revocan sus sesiones (protección contra toma de cuenta previa) | `fec76f4` |
+| 5 | N6: las cuentas que solo usan OAuth establecen contraseña con un código enviado por correo (`POST /api/user/me/password/setup-code` y `POST /api/user/me/password`, tabla `password_setup_codes`) | `3b8c61b` `09ab38c` `a509176` |
 
 ## Cambios que afectan a clientes o al despliegue
 1. `POST /api/email/resend-code` ahora responde siempre **202** con el mismo cuerpo. Antes respondía 200, 400 o 404. Hay que actualizar el frontend.
 2. Variable de entorno nueva **`OTP_SECRET`**. Si está vacía, se usa `JWT_SECRET_KEY`. Los OTP emitidos antes del despliegue dejan de valer; caducan en minutos de todos modos.
-3. Migraciones nuevas: V1002 (columnas de backoff en `bookings`) y V1003 (índices). V1 y V1001 no se tocaron.
+3. Migraciones nuevas: V1002 (columnas de backoff en `bookings`), V1003 (índices) y V1004 (`password_setup_codes`). V1 y V1001 no se tocaron.
 4. Propiedad nueva `app.max-refund-generations` (por defecto 5). Una reserva que llega al tope queda en REFUND_PENDING con un log de error y requiere revisión manual.
 5. Los endpoints sin paginar de funciones y de "mis reservas" siguen funcionando, pero quedan marcados como obsoletos.
+6. `GET /api/formats` sin sesión responde **401**. Los cines siguen siendo públicos e incluyen sus formatos.
+7. El login con Google o Facebook ya no exige `/api/auth/oauth/link` cuando el correo coincide: la vinculación es automática. `/api/auth/oauth/link` queda obsoleto.
+8. Endpoints nuevos con sesión iniciada: `POST /api/user/me/password/setup-code` (202, 409 si ya hay contraseña, 429) y `POST /api/user/me/password` (204, 400, 409). Al fijar la contraseña se revocan las sesiones, así que el cliente debe volver a iniciar sesión.
 
 ## Decisiones pendientes
-- **`GET /api/formats` es público.** Lo abrió el commit `7d60bb3`, que contradice la decisión anterior D-12. Hay que confirmar si debe seguir así.
-- **N6:** los usuarios que entran con OAuth (Google o Facebook) no tienen contraseña ni forma de crear una. Es una decisión de producto.
+Ninguna. Las decisiones sobre `/api/formats` y sobre la contraseña de las cuentas OAuth se resolvieron en la ola 5.
 
 ## Pendiente técnico (no se hizo)
 - `GlobalExceptionHandler` convierte cualquier `IllegalArgumentException` en 400. Solo depende de ello `BookingController.java:62` (límites de page/size). Conviene migrar ese caso a validación y después quitar el mapeo global.
