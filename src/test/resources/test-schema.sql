@@ -25,3 +25,4 @@ CREATE TABLE mail_outbox (id UUID PRIMARY KEY, recipient VARCHAR(255) NOT NULL, 
 CREATE TABLE auth_limits (bucket VARCHAR(255) PRIMARY KEY, attempts INTEGER NOT NULL, expires_at TIMESTAMP NOT NULL);
 CREATE TABLE payment_attempts (id UUID PRIMARY KEY, booking_id UUID NOT NULL UNIQUE REFERENCES bookings, session_id VARCHAR(255) UNIQUE, payment_intent_id VARCHAR(255), checkout_url TEXT, state VARCHAR(40) NOT NULL, refund_id VARCHAR(255), refund_generation INTEGER NOT NULL DEFAULT 0, checkout_expires_at TIMESTAMP NOT NULL, last_error VARCHAR(255), updated_at TIMESTAMP NOT NULL);
 CREATE TABLE payment_events (event_id VARCHAR(255) PRIMARY KEY, processed_at TIMESTAMP NOT NULL);
+CREATE TABLE password_setup_codes (user_id UUID PRIMARY KEY REFERENCES users(id), code_hash VARCHAR(64) NOT NULL, expires_at TIMESTAMP NOT NULL, attempts INT NOT NULL DEFAULT 0, sent_at TIMESTAMP);
